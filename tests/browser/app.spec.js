@@ -580,3 +580,23 @@ test('simultaneous tabs isolate double taps, retry sets and offline records', as
   await expect(page.locator('#wrong-count')).toHaveText('0');
   expect(await saved(page)).toEqual(result);
 });
+
+test('EX follows printed numbers on sync, range selection, history and reload', async ({page}) => {
+  await open(page);
+  const [a,b,c] = (await saved(page)).words;
+  await setupSync(page, [{...a,range:'EX:2,4'}, {...b,range:'EX:3'}, {...c,range:'EX:1'}]);
+  await page.locator('[data-panel="study"]').click();
+  await expect(page.locator('#front')).toHaveText(c.word);
+  await page.locator('#start-number').fill('4');
+  await page.locator('#end-number').fill('4');
+  await page.locator('#restart').click();
+  await expect(page.locator('#progress')).toContainText('No.4 ·');
+  await expect(page.locator('#front')).toHaveText(a.word);
+  await page.locator('#card').click(); await page.locator('#wrong').click();
+  await expect(page.locator('#wrong-count')).toHaveText('1');
+  await page.reload();
+  await expect(page.locator('#front')).toHaveText(c.word);
+  await page.locator('[data-panel="history"]').click();
+  await expect(page.locator('#history-rows .history-number').nth(1)).toHaveText('2 / 4');
+  expect((await saved(page)).records).toMatchObject([{wordId:a.id,wrongCount:1}]);
+});

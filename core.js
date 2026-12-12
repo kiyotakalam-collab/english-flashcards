@@ -203,11 +203,29 @@ export function splitHistory(state) {
     records: forSource('ex'), readingRecords: forSource('reading') };
 }
 
+// Each printed position points to the same master object, even for repeated entries.
+export function bookOrder(words, source) {
+  if (source !== 'ex') return words;
+  const numbered = [], extras = [];
+  for (const word of words) {
+    const match = /^EX:([1-9]\d{0,5}(?:,[1-9]\d{0,5})*)$/.exec(word.range);
+    if (!match) extras.push(word);
+    else for (const n of new Set(match[1].split(','))) numbered.push({ word, n: Number(n) });
+  }
+  return numbered.sort((a, b) => a.n - b.n).map(entry => entry.word).concat(extras);
+}
+
 export function studyView(state, source) {
   const words = state.words.filter(word => matchesSource(word, source));
   const ids = new Set(words.map(word => word.id));
   const records = source === 'reading' ? state.readingRecords : state.records;
-  return { source, words, records: records.filter(row => ids.has(row.wordId)), settings: state.settings };
+  const slots = bookOrder(words.filter(word => word.active), source);
+  const numbers = new Map();
+  slots.forEach((word, i) => {
+    if (!numbers.has(word.id)) numbers.set(word.id, []);
+    numbers.get(word.id).push(i + 1);
+  });
+  return { source, words, slots, numbers, records: records.filter(row => ids.has(row.wordId)), settings: state.settings };
 }
 
 export function recordAnswer(state, id, correct, now = new Date().toISOString(), source = 'ex') {
@@ -316,7 +334,10 @@ export function restoreBackup(state, data) {
       if (!old) next.words.push(word);
       else {
         if (!old.added_at && word.added_at) old.added_at = word.added_at;
-        if (!next.settings.lastSyncAt) old.sources = word.sources;
+        if (!next.settings.lastSyncAt) {
+          old.sources = word.sources;
+          if (word.range.startsWith('EX:')) old.range = word.range;
+        }
       }
     }
     validateWords(next.words);

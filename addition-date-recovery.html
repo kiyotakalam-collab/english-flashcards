@@ -29,6 +29,11 @@
 <p class="quiet">いつもアプリを使っているChromeで開いてください。開くだけではデータを変更しません。</p>
 </main>
 <script type="module">
+import * as core from './core.js';
+function orderedWords() {
+  const words = state.words.filter(w=>w.active&&matches(w));
+  return core.bookOrder ? core.bookOrder(words, $('source').value) : words;
+}
 import { WORD_STORAGE_KEY, readWordState, undoDateRepair, hasDateUndo } from './addition-dates.js';
 import { canCorrect, correctAdditionDates, hasCorrectionUndo, undoCorrection } from './addition-date-recovery.js';
 const $=id=>document.getElementById(id),selected=new Set();let state=null,busy=false;
@@ -42,7 +47,10 @@ function updateSelection(){
 }
 function render(){
   const fragment=document.createDocumentFragment(),numbers=new Map();let number=0;
-  for(const word of state.words)if(word.active&&matches(word))numbers.set(word.id,++number);
+  for(const word of orderedWords()) {
+    number++;
+    numbers.set(word.id, numbers.has(word.id) ? numbers.get(word.id)+' / '+number : number);
+  }
   const query=$('search').value.trim().toLowerCase();let visible=0;
   for(const word of state.words){
     if(!matches(word)||!`${word.word} ${word.meaning}`.toLowerCase().includes(query))continue;
@@ -68,7 +76,7 @@ async function run(operation){
 }
 $('source').onchange=()=>{if(state)render();};$('search').oninput=()=>{if(state)render();};
 $('select-range').onclick=()=>{
-  if(!state||busy)return;const first=Number($('first').value),last=Number($('last').value),words=state.words.filter(w=>w.active&&matches(w));
+  if(!state||busy)return;const first=Number($('first').value),last=Number($('last').value),words=orderedWords();
   if(!Number.isInteger(first)||!Number.isInteger(last)||first<1||last<first||last>words.length){message('表示中の登録元の開始番号と終了番号を入力してください。',true);return;}
   for(const word of words.slice(first-1,last))if(canCorrect(word))selected.add(word.id);render();message('選択した単語を確認して、11/23追加に直すボタンを押してください。');
 };

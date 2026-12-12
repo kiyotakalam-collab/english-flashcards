@@ -64,3 +64,18 @@ test('registration changes retain hidden records without propagating answers, da
   assert.deepEqual(state.readingRecords, learned);
   assert.equal(state.words.length, words.length);
 });
+
+test('EX positions include repeats, preserve reading order and append unnumbered extras', () => {
+  const data = ['EX:2,4', '', 'EX:3', 'EX:1'].map((range, i) => ({ ...words[i], range, sources: 'ex|reading' }));
+  const base = splitHistory(createState(data.map(word => ({ ...word, range: '' }))));
+  const learned = recordAnswer(base, '0', false, first, 'reading');
+  const state = upsertWords(learned, data).state;
+  const view = studyView(state, 'ex');
+  assert.deepEqual(view.slots.map(w => w.id), ['3','0','2','0','1']);
+  assert.deepEqual(view.numbers.get('0'), [2, 4]);
+  assert.equal(view.words.length, 4);
+  assert.deepEqual(studyView(state,'reading').slots.map(w => w.id), ['0','1','2','3']);
+  assert.deepEqual(state.readingRecords, learned.readingRecords);
+  assert.deepEqual(createListeningDeck(view, {source:'ex', start:3, end:4}).map(w=>w.id), ['2','0']);
+  assert.deepEqual(studyView(restoreBackup(base,state),'ex').slots, view.slots);
+});

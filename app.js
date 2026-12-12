@@ -6,7 +6,6 @@ const $ = id => document.getElementById(id);
 let reviewUI, listeningUI, targetedSession = null;
 let state, deck = [], index = 0, revealed = false, grading = false;
 let sessionMistakes = new Set(), retryingMistakes = false;
-let activeNumberById = new Map();
 let syncPromise = null, syncController, installPrompt, registration, updateRequested = false;
 let master, book = 'ex';
 const controls = ['mode', 'order', 'start-number', 'end-number', 'history-sort', 'search',
@@ -15,6 +14,12 @@ const preferences = new Map();
 const sessions = new Map();
 const values = () => controls.map(id => $(id).value);
 function setMaster(next) {
+  const reordered = master && master !== next && next.words.some((word, i) =>
+    word.range !== master.words[i]?.range && (word.range?.startsWith('EX:') || master.words[i]?.range?.startsWith('EX:')));
+  if (reordered) {
+    sessions.delete('ex');
+    if (book === 'ex') listeningUI?.stop();
+  }
   if (master && master !== next) {
     const changed = next.words.some((word, i) => {
       const old = master.words[i];
@@ -23,18 +28,17 @@ function setMaster(next) {
     if (changed) {
       listeningUI?.stop();
       sessions.clear();
-      const active = next.words.filter(word => word.active && matchesSource(word, book));
-      activeNumberById = new Map(active.map((word, i) => [word.id, i + 1]));
     }
   }
   master = next;
   state = studyView(master, book);
+  if (reordered && book === 'ex' && !revealed && !index && !targetedSession && !retryingMistakes) start();
 }
 function chooseBook(next) {
   if (grading || next === book) return;
   listeningUI?.stop();
   preferences.set(book, values());
-  sessions.set(book, { deck, index, sessionMistakes, retryingMistakes, targetedSession, activeNumberById,
+  sessions.set(book, { deck, index, sessionMistakes, retryingMistakes, targetedSession,
     context: $('session-context').textContent, hidden: $('session-context').hidden });
   book = next;
   setMaster(master);
@@ -45,7 +49,7 @@ function chooseBook(next) {
   const saved = sessions.get(book);
   if (!saved || !saved.deck.length) start();
   else {
-    ({ deck, index, sessionMistakes, retryingMistakes, targetedSession, activeNumberById } = saved);
+    ({ deck, index, sessionMistakes, retryingMistakes, targetedSession } = saved);
     revealed = false;
     $('session-context').textContent = saved.context;
     $('session-context').hidden = saved.hidden;
@@ -54,7 +58,7 @@ function chooseBook(next) {
 }
 const formatDate = date => date ? new Date(date).toLocaleString('ja-JP') : '未同期';
 const recordFor = id => state.records.find(record => record.wordId === id) || emptyRecord(id);
-const currentWord = () => state.words.find(word => word.id === deck[index] && word.active);
+const currentWord = () => state.words.find(word => word.id === deck[index]?.id && word.active);
 const sourceLabel = word => ({ex:'準1級EX',reading:'長文'})[word] || '未分類';
 const sourceText = word => (word.sources || '').split('|').filter(Boolean).map(sourceLabel).join('・') || '未分類';
 function notice(message, error = false) {
@@ -92,10 +96,11 @@ function renderSummary() {
 }
 function updateRangeLimits() {
   if (!state) return;
-  const total = state.words.filter(word => word.active).length;
+  const total = state.slots.length;
+  const repeated = total - state.numbers.size;
   const maximum = Math.max(total, 1);
   $('start-number').max = String(maximum); $('end-number').max = String(maximum);
-  $('range-help').textContent = total ? `選択した登録元の1〜${total}番から出題できます。終了を空欄にすると最後まで出題します。` : 'この登録元に出題できる単語はありません。';
+  $('range-help').textContent = total ? `選択した登録元の1〜${total}番から出題できます。終了を空欄にすると最後まで出題します。${repeated ? ' 同じ見出し語が複数の番号にある場合、記録は共通です。' : ''}` : 'この登録元に出題できる単語はありません。';
 }
 function updateOrderControl() {
   const weak = $('mode').value === 'weak';
@@ -107,9 +112,8 @@ function startTargetedSession(ids, label, source = 'all') {
   sessionMistakes = new Set(); retryingMistakes = false;
   targetedSession = { ids: [...ids], label, source };
   const activeWords = state.words.filter(word => word.active && matchesSource(word, source));
-  activeNumberById = new Map(activeWords.map((word, position) => [word.id, position + 1]));
   const allowed = new Set(activeWords.map(word => word.id));
-  deck = [...new Set(ids)].filter(id => allowed.has(id));
+  deck = [...new Set(ids)].filter(id => allowed.has(id)).map(id => ({ id }));
   index = 0; revealed = false;
   $('session-context').textContent = `${label} · ${source === 'all' ? 'すべて' : sourceLabel(source)}`;
   $('session-context').hidden = false;
@@ -120,8 +124,7 @@ function start() {
   sessionMistakes = new Set(); retryingMistakes = false;
   targetedSession = null;
   $('session-context').hidden = true;
-  const activeWords = state.words.filter(word => word.active);
-  activeNumberById = new Map(activeWords.map((word, position) => [word.id, position + 1]));
+  const activeWords = state.slots;
   const total = activeWords.length;
   let first = Number.parseInt($('start-number').value, 10);
   let last = Number.parseInt($('end-number').value, 10);
@@ -131,22 +134,22 @@ function start() {
   if ($('end-number').value) $('end-number').value = String(last);
   const selected = total ? activeWords.slice(first - 1, last) : [];
   const now = new Date();
-  deck = selected.filter(word => {
+  deck = selected.map((word, i) => ({ id: word.id, number: first + i, added_at: word.added_at })).filter(word => {
     const record = recordFor(word.id);
     return ($('mode').value !== 'missed' || record.wrongCount > 0) &&
       ($('mode').value !== 'unlearned' || isUnlearned(record)) &&
       ($('mode').value !== 'today' || isAddedToday(word, now));
-  }).map(word => word.id);
-  if ($('mode').value === 'weak') deck.sort((a, b) => recordFor(b).wrongCount - recordFor(a).wrongCount);
-  else if ($('order').value === 'wrong-rate') deck.sort((a, b) => compareWrongRate(recordFor(a), recordFor(b)));
+  });
+  if ($('mode').value === 'weak') deck.sort((a, b) => recordFor(b.id).wrongCount - recordFor(a.id).wrongCount);
+  else if ($('order').value === 'wrong-rate') deck.sort((a, b) => compareWrongRate(recordFor(a.id), recordFor(b.id)));
   else if ($('order').value === 'random') deck = shuffleDeck(deck);
   index = 0; revealed = false; renderCard();
 }
 function startMistakeRetry() {
   if (!sessionMistakes.size || retryingMistakes) return;
   retryingMistakes = true;
-  deck = [...sessionMistakes].filter(id => state.words.some(word => word.id === id && word.active));
-  sessionMistakes = new Set(deck);
+  const pending = [...sessionMistakes].filter(id => state.words.some(word => word.id === id && word.active));
+  sessionMistakes = new Set(pending); deck = pending.map(id => ({ id }));
   index = 0; revealed = false;
   $('session-context').textContent = '今回のテストで間違えた単語 · 正解するまで復習';
   $('session-context').hidden = false;
@@ -159,7 +162,7 @@ function renderCard() {
   $('meaning').textContent = word?.meaning || '';
   $('card-source').textContent = word ? sourceText(word) : '';
   $('meaning').hidden = !revealed || !word;
-  $('progress').textContent = word ? `No.${activeNumberById.get(word.id)} · ${String(index + 1).padStart(2, '0')} / ${deck.length} WORDS` : `全 ${deck.length} 語`;
+  $('progress').textContent = word ? `No.${deck[index].number ?? state.numbers.get(word.id)?.[0]} · ${String(index + 1).padStart(2, '0')} / ${deck.length} WORDS` : `全 ${deck.length} 語`;
   $('card-wrong').textContent = word ? `この単語の累積誤答 ${recordFor(word.id).wrongCount} 回` : '';
   $('card-hint').textContent = word ? revealed ? '思い出せましたか？ 下のボタンで記録' : 'タップして意味を確認' : '番号範囲を変えて、もう一度開始できます';
   $('card').disabled = !word;
@@ -178,7 +181,7 @@ function compareWrongRate(a, b) {
 }
 function renderHistory() {
   const query = $('search').value.trim().toLowerCase();
-  const numbers = new Map(state.words.filter(word => word.active).map((word, position) => [word.id, position + 1]));
+  const numbers = new Map([...state.numbers].map(([id, list]) => [id, list[0]]));
   const positions = new Map(state.words.map((word, position) => [word.id, position]));
   const words = state.words.filter(word => ($('show-inactive').checked || word.active) && `${word.word} ${word.meaning}`.toLowerCase().includes(query));
   const byNumber = (a, b) => (numbers.get(a.id) ?? Number.MAX_SAFE_INTEGER) - (numbers.get(b.id) ?? Number.MAX_SAFE_INTEGER) || positions.get(a.id) - positions.get(b.id);
@@ -191,7 +194,7 @@ function renderHistory() {
   for (const word of words) {
     const record = recordFor(word.id), total = record.correctCount + record.wrongCount;
     const row = document.createElement('tr'); row.dataset.wordId = word.id;
-    const number = document.createElement('td'); number.className = 'history-number'; number.textContent = numbers.get(word.id) ?? '—';
+    const number = document.createElement('td'); number.className = 'history-number'; number.textContent = state.numbers.get(word.id)?.join(' / ') ?? '—';
     const cell = document.createElement('td'), name = document.createElement('strong'), meaning = document.createElement('small');
     cell.className = 'history-word';
     name.textContent = word.word; meaning.textContent = word.meaning;
@@ -253,8 +256,8 @@ async function grade(correct) {
     index++; revealed = false;
     if (retryingMistakes && index >= deck.length && sessionMistakes.size) {
       // Repeat only still-missed words until each has been answered correctly.
-      deck = [...sessionMistakes].filter(id => state.words.some(item => item.id === id && item.active));
-      sessionMistakes = new Set(deck);
+      const pending = [...sessionMistakes].filter(id => state.words.some(item => item.id === id && item.active));
+      sessionMistakes = new Set(pending); deck = pending.map(id => ({ id }));
       index = 0;
     }
   } catch (error) { notice(error.message, true); }
@@ -319,10 +322,10 @@ function bindEvents() {
   $('restart').onclick = start;
   $('mark-added-today').onclick = async () => {
     try {
-      const words = state.words.filter(word => word.active);
+      const words = state.slots;
       const first = Number($('start-number').value), last = Number($('end-number').value);
       if (!$('end-number').value.trim() || !Number.isInteger(first) || !Number.isInteger(last) || first < 1 || last < first || last > words.length) throw new Error('先に、今日追加した単語の開始番号と終了番号を指定してください。終了番号は空欄にしないでください。');
-      const ids = words.slice(first - 1, last).filter(word => !word.added_at).map(word => word.id);
+      const ids = [...new Set(words.slice(first - 1, last).filter(word => !word.added_at).map(word => word.id))];
       if (!ids.length) { notice('この範囲の追加日はすでに記録されています。変更しませんでした。'); return; }
       if (!confirm(`No.${first}〜${last}のうち、追加日が不明な${ids.length}語を今日の追加分として記録します。すでに追加日がある単語と学習履歴は変更しません。よろしいですか？`)) return;
       await transact(latest => markAddedToday(latest, ids));

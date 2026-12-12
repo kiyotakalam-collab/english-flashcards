@@ -1,5 +1,4 @@
 import { createListeningDeck, ListeningPlayer, voicesFor } from './listening.js';
-import { matchesSource } from './core.js';
 
 export function createListeningUI({ getState }) {
   const $ = id => document.getElementById(id);
@@ -44,7 +43,7 @@ export function createListeningUI({ getState }) {
     if (!player.supported) show('このブラウザは読み上げ非対応です。AndroidのChromeでお試しください。', true);
   }
   function refresh() {
-    const total = getState().words.filter(word => word.active && matchesSource(word, getState().source)).length;
+    const total = getState().slots.length;
     $('listen-start').max = $('listen-end').max = String(Math.max(1, total));
     $('listen-range-help').textContent = total ? `この登録元のNo.1〜${total}。終了が空欄なら最後まで読み上げます。` : 'この登録元に単語はありません。';
   }

@@ -98,7 +98,7 @@ https://kiyotakalam-collab.github.io/english-flashcards/
 | id | `clumsy` / `word-000309` | 必須、一意、決めたら変更禁止。既存308語はJSONのIDを使用 |
 | word | `clumsy` | 必須、前後空白・大文字小文字違いも含め重複させない |
 | meaning | `不器用な、ぎこちない` | 必須、確認済みの訳だけ |
-| range | `1000-1200` | 任意 |
+| range | `EX:1`、`EX:803,2256` | EXの掲載番号を指定。複数の番号でもIDと学習記録は1件。未指定の語は末尾に並び、長文の順序には影響しません。 |
 | active | `TRUE` | `FALSE` はPWA側で承認後に非表示 |
 | updated_at | `2026-11-09T12:00:00Z` | 任意、更新日時 |
 | sources | `ex` / `reading` / `ex|reading` | 登録元。空欄は未分類。両方に載った単語は固定IDを維持してタグを追加 |
