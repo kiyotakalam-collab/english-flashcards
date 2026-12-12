@@ -1,0 +1,62 @@
+import { test, expect } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+
+test.use({ baseURL: 'http://127.0.0.1:4174/english-flashcards/' });
+const key = 'ex_flashcards_pwa_v2';
+const saved = page => page.evaluate(key => JSON.parse(localStorage.getItem(key)), key);
+
+test('public release starts with only EX and works offline from an old portal shortcut', async ({page,context,request}) => {
+  await page.goto('portal.html');
+  await expect(page.locator('#front')).toHaveText('vulnerable');
+  const before = await saved(page);
+  expect(before.words).toHaveLength(2411);
+  expect(before.words.every(w=>w.sources==='ex' && !w.added_at)).toBe(true);
+  expect(before.settings.feedUrl).toBe('');
+  expect(before.records).toEqual([]);
+  expect(before.readingRecords).toEqual([]);
+  await expect(page.locator('#end-number')).toHaveAttribute('max','2412');
+  for (const name of ['writing.html','usage.html','writing.js','usage.js']) {
+    expect((await request.get(new URL(name,page.url()).href)).status()).toBe(404);
+  }
+  await page.locator('#start-number').fill('2412');
+  await page.locator('#restart').click();
+  await expect(page.locator('#front')).toHaveText('stamina');
+  await page.locator('#card-pin').click();
+  await page.locator('#card').click(); await page.locator('#wrong').click();
+  await expect(page.locator('#wrong-count')).toHaveText('1');
+  await page.locator('[data-panel=history]').click();
+  await expect(page.locator('#history-rows tr')).toHaveCount(100);
+  await page.locator('#history-next').click();
+  await expect(page.locator('.history-number').nth(1)).toHaveText('101');
+  await page.locator('#search').fill('stamina');
+  await expect(page.locator('#history-rows')).toContainText('2412');
+  await page.locator('[data-book=reading]').click();
+  await expect(page.locator('#word-count')).toHaveText('0');
+  await expect(page.locator('#offline-status')).toContainText('準備ができました');
+  await context.setOffline(true);
+  await page.goto('portal.html');
+  await expect(page.locator('#wrong-count')).toHaveText('1');
+  expect((await saved(page)).pins.ex).toEqual(['stamina']);
+});
+
+test('existing 308-word device receives EX once with local corrections, dates and scores intact', async ({page}) => {
+  const words = JSON.parse(readFileSync(new URL('../../initial_words.json',import.meta.url)));
+  words[0].meaning = '端末の訳';
+  words[0].added_at = '2026-10-01';
+  const state = {schemaVersion:3, words, settings:{feedUrl:''}, legacyMigrated:true,
+    commonRecords:[], readingRecords:[], pins:{ex:['clumsy'],reading:[]},
+    records:[{wordId:'clumsy', correctCount:2,wrongCount:7,lastReviewedAt:null,lastResult:'wrong'}]};
+  await page.addInitScript(({key,state})=>{
+    if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(state));
+  },{key,state});
+  await page.goto('./');
+  await expect(page.locator('#front')).toHaveText('vulnerable');
+  const first = await saved(page);
+  expect(first.words).toHaveLength(2419);
+  // Saved dates use UTC instants. Midnight October 1 JST is September 30 at 15:00 UTC.
+  expect(first.words[0]).toMatchObject({ ...words[0], added_at:'2026-09-30T15:00:00.000Z' });
+  expect(first.records[0]).toMatchObject(state.records[0]);
+  expect(first.pins).toEqual(state.pins);
+  await page.reload(); await expect(page.locator('#wrong-count')).toHaveText('7');
+  expect(await saved(page)).toEqual(first);
+});

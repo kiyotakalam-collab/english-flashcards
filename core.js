@@ -240,22 +240,27 @@ export function studyView(state, source) {
     if (!numbers.has(word.id)) numbers.set(word.id, []);
     numbers.get(word.id).push(i + 1);
   });
-  return { source, words, slots, numbers, pins: new Set(state.pins?.[source]), records: records.filter(row => ids.has(row.wordId)), settings: state.settings };
+  return { source, words, slots, numbers, ids, pins: new Set(state.pins?.[source]), records: records.filter(row => ids.has(row.wordId)), settings: state.settings };
 }
 
 export function recordAnswer(state, id, correct, now = new Date().toISOString(), source = 'ex') {
-  const next = clone(state);
-  if (!next.words.some(word => word.id === id && word.active &&
+  if (!state.words.some(word => word.id === id && word.active &&
       (state.schemaVersion === 2 || (SOURCE_ORDER.includes(source) && matchesSource(word, source))))) throw new Error('この単語は現在の学習対象ではありません。');
-  const rows = source === 'reading' ? next.readingRecords : next.records;
-  let record = rows.find(row => row.wordId === id);
-  if (!record) { record = emptyRecord(id); rows.push(record); }
+  // Legacy v2 callers can still edit their returned backup in place.
+  if (state.schemaVersion === 2) state = clone(state);
+  // Share immutable vocabulary and unaffected rows. Only this answer changes.
+  const key = source === 'reading' ? 'readingRecords' : 'records';
+  const rows = state[key].slice();
+  const next = { ...state, [key]: rows };
+  const position = rows.findIndex(row => row.wordId === id);
+  const record = position < 0 ? emptyRecord(id) : { ...rows[position] };
+  rows[position < 0 ? rows.length : position] = record;
   const schedule = scheduleAnswer(record, correct, now);
   const scheduleTime = new Date(now).toISOString();
   const field = correct ? 'correctCount' : 'wrongCount';
   record[field] = count(record[field] + 1);
   Object.assign(record, schedule, { lastReviewedAt: scheduleTime, lastResult: correct ? 'correct' : 'wrong' });
-  record.answerHistory = validateAnswerHistory(record.answerHistory);
+  record.answerHistory = [...(record.answerHistory || [])];
   record.answerHistory.push({ id: crypto.randomUUID(), reviewedAt: scheduleTime, result: record.lastResult });
   record.answerHistory = validateAnswerHistory(record.answerHistory);
   return next;
@@ -267,6 +272,7 @@ export function upsertWords(state, incoming, now = new Date().toISOString()) {
   const date = addedAt(now instanceof Date ? now.toISOString() : now);
   if (!date) throw new Error('追加日が不正です。');
   const next = clone(state), ids = new Map(next.words.map(word => [word.id, word]));
+  const positions = new Map(next.words.map((word, i) => [word.id, i]));
   const names = new Map(next.words.map(word => [normalizeWord(word.word), word.id]));
   // Resolve by id only. A new id for an existing spelling is a source error,
   // never permission to detach its learning history.
@@ -288,7 +294,7 @@ export function upsertWords(state, incoming, now = new Date().toISOString()) {
       const replacement = { ...word, sources: explicit.has(word.id) ? word.sources : old.sources, active: word.active ? true : old.active };
       if (old.added_at) replacement.added_at = old.added_at;
       if (JSON.stringify(old) !== JSON.stringify(replacement)) updated++;
-      next.words[next.words.findIndex(row => row.id === word.id)] = replacement;
+      next.words[positions.get(word.id)] = replacement;
     } else { next.words.push({ ...word, added_at: word.added_at || date }); added++; }
   }
   next.settings.pendingDeactivations = [...pending];
@@ -405,11 +411,32 @@ export function restoreBackup(state, data) {
   }
   return next;
 }
+// Install the full EX edition once. Keep local corrections, dates and inactive flags.
+// Merge after splitting old history so added membership never inherits reading answers.
+function installEdition(state, initialWords) {
+  if (state.exEdition === 2 || !initialWords.some(word => word.range === 'EX:1')) return state;
+  const byId = new Map(state.words.map(word => [word.id, word]));
+  const byName = new Map(state.words.map(word => [normalizeWord(word.word), word]));
+  for (const seed of validateWords(initialWords)) {
+    const existing = byId.get(seed.id) || byName.get(normalizeWord(seed.word));
+    if (!existing) state.words.push(seed);
+    else {
+      existing.sources = mergeSources(existing.sources, 'ex');
+      existing.range = seed.range;
+    }
+  }
+  return { ...state, exEdition: 2 };
+}
+
 export function initializeState(storage, initialWords) {
   const saved = storage.getItem(STATE_KEY);
   const parsed = saved ? JSON.parse(saved) : null;
   let state = saved ? validateState(parsed) : createState(initialWords);
-  if (state.schemaVersion === 3) return state;
+  if (state.schemaVersion === 3) {
+    const upgraded = installEdition(state, initialWords);
+    if (upgraded !== state) storage.setItem(STATE_KEY, JSON.stringify(upgraded));
+    return upgraded;
+  }
   if (!state.legacyMigrated) {
     const legacy = storage.getItem(LEGACY_KEY);
     if (legacy) {
@@ -428,7 +455,7 @@ export function initializeState(storage, initialWords) {
     if (sources === word.sources) return word;
     return { ...word, sources };
   });
-  state = splitHistory(state);
+  state = installEdition(splitHistory(state), initialWords);
   storage.setItem(STATE_KEY, JSON.stringify(state));
   return state;
 }

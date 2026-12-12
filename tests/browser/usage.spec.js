@@ -8,10 +8,10 @@ async function grade(page, text) { await page.locator('#answer-input').fill(text
 async function next(page) { await page.locator('#next').click(); await expect.poll(async () => (await saved(page)).session.phase).not.toBe('feedback'); }
 async function review(page) { await page.locator('#review').click(); await expect.poll(async () => (await saved(page)).session.mode).toBe('review'); await expect(page.locator('#answer-input')).toBeEditable(); }
 
-test('home, vocabulary and writing provide real links to the independent usage mode', async ({ page }) => {
+test('legacy portal and writing retain usage links while vocabulary is standalone', async ({ page }) => {
   await page.goto('portal.html');await expect(page.locator('a[href="./usage.html"]')).toBeVisible();await page.locator('a[href="./usage.html"]').click();await expect(page.locator('h1')).toContainText('使える形');
   await page.goto('writing.html');await expect(page.locator('a[href="usage.html"]')).toBeVisible();
-  await page.goto('./');await expect(page.locator('a[href="./usage.html"]')).toBeVisible();
+  await page.goto('./');await expect(page.locator('a[href="./usage.html"]')).toHaveCount(0);
 });
 test('Japanese only before answering; strict preposition grading, cosmetic variants and keyboard-only next', async ({ page }) => {
   await open(page);

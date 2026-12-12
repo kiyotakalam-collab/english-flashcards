@@ -19,9 +19,6 @@
     <span class="connection" id="connection">接続を確認中</span>
   </header>
   <main>
-    <a class="writing-entry" href="./portal.html" style="margin:0 0 16px;max-width:240px;padding:10px 14px" aria-label="英語学習マスターのホームへ">← 英語学習ホーム</a>
-    <a class="writing-entry" href="./writing.html"><span><strong>英作文マスター</strong><small>和文英訳・構文・自由英作文を、弱点に合わせて。</small></span><span aria-hidden="true">→</span></a>
-    <a class="writing-entry" href="./usage.html"><span><strong>語法マスター</strong><small>日本語から英語の語法を、記述式で反復。</small></span><span aria-hidden="true">→</span></a>
     <section class="intro"><div><p class="eyebrow">LITTLE BY LITTLE, EVERY DAY.</p><h1>苦手なことばを、<br class="mobile-break">ひとつずつ。</h1><p class="subtext">間違えた数も、覚えていくための記録に。</p></div><span class="intro-number" aria-hidden="true">Aa<span>YOUR DAILY PRACTICE</span></span></section>
     <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
     <div id="fatal" class="notice error" role="alert" hidden></div>
@@ -42,7 +39,7 @@
         <fieldset class="range-picker"><legend>出題番号</legend><label>開始<input id="start-number" type="number" inputmode="numeric" min="1" value="1" aria-label="開始番号"></label><span aria-hidden="true">〜</span><label>終了<input id="end-number" type="number" inputmode="numeric" min="1" placeholder="最後" aria-label="終了番号"></label></fieldset>
         <button id="restart" class="range-start">この範囲で開始 ↻</button>
       </div>
-      <p class="range-help" id="range-help">1〜308番から選べます。終了を空欄にすると最後まで出題します。</p>
+      <p class="range-help" id="range-help">1〜2412番から選べます。終了を空欄にすると最後まで出題します。</p>
       <p class="range-help" id="order-help" hidden>「累積誤答が多い順」では苦手語を優先するため、出題順の切り替えは利用できません。</p>
       <p class="range-help" id="today-help" hidden>追加日は日本時間で判定し、選択中の登録元・番号範囲の今日追加分だけが対象です。新しく同期した単語の追加日は自動保存します。追加日が不明な過去の単語は対象外です。</p>
       <details id="today-date-tools" hidden><summary>すでに今日追加した単語を指定する</summary><p class="quiet">この機能を入れる前の追加日は記録されていません。上のタブと開始・終了番号で今日追加した範囲を選んでください。日付が不明な単語だけに追加日を記録し、正答・誤答や復習予定は変えません。</p><button id="mark-added-today" type="button">この番号範囲を今日の追加分にする</button></details>
@@ -92,6 +89,7 @@
       <div class="section-top"><h2>単語と記録</h2><span class="quiet" id="history-count"></span></div>
       <label class="search-label"><span>単語・意味を検索</span><input id="search" type="search" placeholder="例：clumsy、不器用" autocomplete="off"></label>
       <div class="history-options"><label class="select-wrap">並べ替え <select id="history-sort"><option value="number">No.順</option><option value="wrong-count">累積誤答が多い順</option><option value="wrong-rate">誤答率が高い順</option></select></label><label class="checkbox"><input type="checkbox" id="pinned-only">付箋付きのみ</label><button type="button" id="study-pins">付箋で演習</button><label class="checkbox"><input type="checkbox" id="show-inactive">非表示の単語も表示</label></div>
+      <nav id="history-pages" class="section-top" aria-label="単語一覧のページ" hidden><button id="history-prev">← 前へ</button><span id="history-page" aria-live="polite"></span><button id="history-next">次へ →</button></nav>
       <div class="table-wrap"><table><thead><tr><th scope="col" class="history-number">No.</th><th scope="col" class="history-word">単語 / 意味</th><th scope="col">出題</th><th scope="col">正答</th><th scope="col">累積誤答</th><th scope="col">正答率</th></tr></thead><tbody id="history-rows"></tbody></table></div>
       <p class="quiet">No.は選択中の登録元内での番号です。誤答率は「累積誤答 ÷ 出題回数」で計算し、未学習の単語は誤答率順の最後に表示します。履歴はこの端末・ブラウザに保存されます。</p>
     </section>

@@ -83,8 +83,8 @@ for (const width of [360, 393]) {
 }
 
 test('home exposes writing navigation and returning home preserves writing state', async ({ page }) => {
-  await page.goto('./');
-  await page.locator('a.writing-entry[href="./writing.html"]').click();
+  await page.goto('portal.html');
+  await page.locator('a[href="./writing.html"]').click();
   await expect(page).toHaveURL(/writing\.html/);
   await expect(page.locator('#app')).not.toBeEmpty();
   const before = await saved(page);
@@ -403,7 +403,7 @@ test('a vocabulary-only offline worker upgrades to cache writing without erasing
  const server=createServer(async(req,res)=>{
   const path=new URL(req.url,'http://localhost').pathname.replace('/english-flashcards/','')||'index.html';
   try{
-   let data=await readFile(new URL(`../../dist/${path}`,import.meta.url));
+   let data=await readFile(new URL(`../../test-dist/${path}`,import.meta.url));
    if(path==='sw.js'){
     let text=data.toString().replace(/const VERSION = '[^']+'/,`const VERSION = 'writing-migration-${version}'`);
     if(version===1)text=text.replace(/, '\.\/writing[^']*'/g,'');

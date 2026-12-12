@@ -148,6 +148,6 @@ export function createReviewUI({ getState, startSession }) {
   $('review-start-today').addEventListener('click', () => { render(); launch(currentRows, `${dateLabel(today)}・今日までの復習`); });
   $('review-start-date').addEventListener('click', () => { render(); launch(dayRows, detailMode === 'due' ? `${dateLabel(today)}・今日までの復習` : `${dateLabel(selectedDate)}の復習予定`); });
   // Refresh due timestamps as well as the JST date while the app stays foregrounded.
-  const timer = window.setInterval(() => { if (document.visibilityState === 'visible') render(); }, 60000);
+  const timer = window.setInterval(() => { if (document.visibilityState === 'visible' && !$('review').hidden) render(); }, 60000);
   return { render, destroy: () => window.clearInterval(timer) };
 }

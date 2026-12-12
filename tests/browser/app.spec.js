@@ -390,7 +390,7 @@ test('install manifest resolves project-relative URLs and valid PNG icons', asyn
   await open(page);
   const manifestURL = await page.locator('link[rel="manifest"]').evaluate(link => link.href);
   const response = await request.get(manifestURL), manifest = await response.json();
-  expect(new URL(manifest.start_url, manifestURL).pathname).toBe('/english-flashcards/portal.html');
+  expect(new URL(manifest.start_url, manifestURL).pathname).toBe('/english-flashcards/');
   expect(new URL(manifest.scope, manifestURL).pathname).toBe('/english-flashcards/');
   expect(manifest.display).toBe('standalone');
   for (const icon of manifest.icons) {
@@ -440,7 +440,7 @@ test('application update replaces offline assets while preserving history and un
   const server = createServer(async (req, res) => {
     const path = new URL(req.url, 'http://localhost').pathname.replace('/english-flashcards/', '') || 'index.html';
     try {
-      let body = await readFile(new URL(`../../dist/${path}`, import.meta.url));
+      let body = await readFile(new URL(`../../test-dist/${path}`, import.meta.url));
       if (path === 'sw.js') body = Buffer.from(body.toString().replace(/const VERSION = '[^']+'/, `const VERSION = 'update-test-${version}'`));
       if (path === 'index.html' && version === 2) body = Buffer.from(body.toString().replace('LITTLE BY LITTLE, EVERY DAY.', 'A LITTLE PROGRESS, EVERY DAY.'));
       const mime = path.endsWith('.js') ? 'text/javascript' : path.endsWith('.html') ? 'text/html' : path.endsWith('.css') ? 'text/css' : path.endsWith('.png') ? 'image/png' : path.endsWith('.svg') ? 'image/svg+xml' : 'application/json';
@@ -502,7 +502,7 @@ test('EX/reading selectors share a card and preserve cumulative mistakes on relo
   await expect(page.locator('#history-rows tr')).toHaveCount(2);
   await expect(page.locator('#history-rows tr').first()).toContainText('準1級EX・長文');
   await page.locator('[data-book="ex"]').click();
-  await expect(page.locator('#history-rows tr')).toHaveCount(308);
+  await expect(page.locator('#history-rows tr')).toHaveCount(100); await expect(page.locator('#history-count')).toContainText('308');
   await expect(page.locator('#history-rows tr').first()).toContainText('1');
   expect((await saved(page)).records.find(r => r.wordId==='clumsy')).toMatchObject({wrongCount:1,correctCount:0});
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);

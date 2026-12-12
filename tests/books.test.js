@@ -94,3 +94,15 @@ test('pins are per book, independent of learning and merge by ID on restore', ()
   assert.deepEqual(setPinned(merged, 'ex', '0', false).pins, { ex:[], reading:['0'] });
   assert.throws(() => validateState({ ...merged, pins:{ ex:['missing'], reading:[] } }));
 });
+
+test('v3 grading keeps vocabulary and unaffected rows reusable without mutating saved history', () => {
+  const base = splitHistory(old);
+  const before = structuredClone(base);
+  const next = recordAnswer(base, '0', true, later, 'ex');
+  assert.equal(next.words, base.words);
+  assert.equal(next.readingRecords, base.readingRecords);
+  assert.equal(next.commonRecords, base.commonRecords);
+  assert.equal(next.records[1], base.records[1]);
+  assert.notEqual(next.records[0], base.records[0]);
+  assert.deepEqual(base, before);
+});

@@ -7,6 +7,10 @@ let reviewUI, listeningUI, targetedSession = null;
 let state, deck = [], index = 0, revealed = false, grading = false;
 let sessionMistakes = new Set(), retryingMistakes = false;
 let syncPromise = null, syncController, installPrompt, registration, updateRequested = false;
+let snapshot, rawSnapshot;
+let recordIndex = new Map();
+let historyPage = 0;
+const pageSize = 100;
 let master, book = 'ex';
 const controls = ['mode', 'order', 'start-number', 'end-number', 'history-sort', 'search',
   'listen-mode', 'listen-start', 'listen-end', 'listen-rate', 'listen-translation-delay', 'listen-word-delay'];
@@ -14,6 +18,16 @@ const preferences = new Map();
 const sessions = new Map();
 const values = () => controls.map(id => $(id).value);
 function setMaster(next) {
+  if (master?.words === next.words && state?.source === book) {
+    // Grading and pins do not change book order or membership.
+    const rows = book === 'ex' ? next.records : next.readingRecords;
+    state.records = rows.filter(row => state.ids.has(row.wordId));
+    state.pins = new Set(next.pins?.[book]);
+    state.settings = next.settings;
+    master = next;
+    recordIndex = new Map(state.records.map(row => [row.wordId, row]));
+    return;
+  }
   const reordered = master && master !== next && next.words.some((word, i) =>
     word.range !== master.words[i]?.range && (word.range?.startsWith('EX:') || master.words[i]?.range?.startsWith('EX:')));
   if (reordered) {
@@ -32,6 +46,7 @@ function setMaster(next) {
   }
   master = next;
   state = studyView(master, book);
+  recordIndex = new Map(state.records.map(row => [row.wordId, row]));
   if (reordered && book === 'ex' && !revealed && !index && !targetedSession && !retryingMistakes) start();
 }
 function chooseBook(next) {
@@ -40,11 +55,11 @@ function chooseBook(next) {
   preferences.set(book, values());
   sessions.set(book, { deck, index, sessionMistakes, retryingMistakes, targetedSession,
     context: $('session-context').textContent, hidden: $('session-context').hidden });
-  book = next;
+  book = next; historyPage = 0;
   setMaster(master);
   document.querySelectorAll('[data-book]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.book === book)));
   preferences.get(book).forEach((value, i) => { $(controls[i]).value = value; });
-  updateOrderControl(); renderSummary(); reviewUI.render();
+  updateOrderControl(); renderSummary(); if (!$('review').hidden) reviewUI.render();
   if (!$('history').hidden) renderHistory();
   const saved = sessions.get(book);
   if (!saved || !saved.deck.length) start();
@@ -57,7 +72,7 @@ function chooseBook(next) {
   }
 }
 const formatDate = date => date ? new Date(date).toLocaleString('ja-JP') : '未同期';
-const recordFor = id => state.records.find(record => record.wordId === id) || emptyRecord(id);
+const recordFor = id => recordIndex.get(id) || emptyRecord(id);
 const currentWord = () => state.words.find(word => word.id === deck[index]?.id && word.active);
 const sourceLabel = word => ({ex:'準1級EX',reading:'長文'})[word] || '未分類';
 const sourceText = word => (word.sources || '').split('|').filter(Boolean).map(sourceLabel).join('・') || '未分類';
@@ -68,25 +83,48 @@ function notice(message, error = false) {
 function readLatest() {
   const saved = localStorage.getItem(STATE_KEY);
   if (!saved) throw new Error('保存データが見つかりません。再読み込みしてバックアップを確認してください。');
+  // Check the actual stored value under the web lock, including other tabs' writes.
+  if (saved === rawSnapshot) return snapshot;
   const latest = validateState(JSON.parse(saved));
   if (latest.schemaVersion !== 3) throw Error('旧版の画面を閉じて再読み込みしてください。');
+  rawSnapshot = saved;
+  snapshot = latest;
   return latest;
+}
+
+// Retain one atomic v3 JSON value. Reuse serialized sections by immutable identity.
+const serialized = new WeakMap();
+function serializeState(next) {
+  const { words, records, readingRecords, commonRecords, ...rest } = next;
+  const parts = [JSON.stringify(rest).slice(0, -1)];
+  for (const [key, rows] of Object.entries({ words, records, readingRecords, commonRecords })) {
+    if (!serialized.has(rows)) serialized.set(rows, JSON.stringify(rows));
+    parts.push(`"${key}":${serialized.get(rows)}`);
+  }
+  return parts.join(',') + '}';
 }
 async function transact(operation) {
   const write = () => {
-    const next = operation(readLatest());
+    const latest = readLatest();
+    const next = operation({ ...latest, settings: structuredClone(latest.settings) });
     // One atomic write: failed quota/storage writes leave the previous state intact.
-    try { localStorage.setItem(STATE_KEY, JSON.stringify(next)); }
+    const raw = serializeState(next);
+    try { localStorage.setItem(STATE_KEY, raw); }
     catch { throw new Error('端末に保存できません。空き容量・ブラウザの保存設定を確認し、JSONを書き出してください。'); }
+    rawSnapshot = raw;
+    snapshot = next;
+    const wordsChanged = next.words !== master.words;
     setMaster(next);
-    renderSummary(); renderSettings(); reviewUI?.render();
+    renderSummary();
+    if (wordsChanged || !$('settings').hidden) renderSettings();
+    if (!$('review').hidden) reviewUI?.render();
     if (!$('history').hidden) renderHistory();
   };
   if (navigator.locks) await navigator.locks.request(STATE_KEY, write);
   else write();
 }
 function renderSummary() {
-  const active = new Set(state.words.filter(word => word.active).map(word => word.id));
+  const active = state.numbers;
   const total = state.records.filter(row => active.has(row.wordId)).reduce((sum, record) => ({ correct: sum.correct + record.correctCount, wrong: sum.wrong + record.wrongCount }), { correct: 0, wrong: 0 });
   const pinnedCount = [...state.pins].filter(id => active.has(id)).length;
   $('study-pins').textContent = `付箋で演習（${pinnedCount}語）`;
@@ -223,8 +261,14 @@ function renderHistory() {
   const comparator = { number: byNumber, 'wrong-count': byWrongCount, 'wrong-rate': byWrongRate }[$('history-sort').value] || byNumber;
   words.sort(comparator);
   $('history-count').textContent = `${words.length} 語`;
+  const pages = Math.max(1, Math.ceil(words.length / pageSize));
+  historyPage = Math.min(historyPage, pages - 1);
+  $('history-pages').hidden = pages === 1;
+  $('history-page').textContent = `${historyPage + 1} / ${pages}`;
+  $('history-prev').disabled = historyPage === 0;
+  $('history-next').disabled = historyPage + 1 >= pages;
   const fragment = document.createDocumentFragment();
-  for (const word of words) {
+  for (const word of words.slice(historyPage * pageSize, (historyPage + 1) * pageSize)) {
     const record = recordFor(word.id), total = record.correctCount + record.wrongCount;
     const row = document.createElement('tr'); row.dataset.wordId = word.id;
     const number = document.createElement('td'); number.className = 'history-number'; number.textContent = state.numbers.get(word.id)?.join(' / ') ?? '—';
@@ -350,6 +394,7 @@ function bindEvents() {
       if (tab === button) tab.setAttribute('aria-current', 'page'); else tab.removeAttribute('aria-current');
     });
     document.querySelectorAll('.tab-panel').forEach(panel => { panel.hidden = panel.id !== button.dataset.panel; });
+    if (button.dataset.panel === 'settings') renderSettings();
     if (button.dataset.panel === 'history') renderHistory();
     if (button.dataset.panel === 'review') reviewUI?.render();
   }));
@@ -358,7 +403,10 @@ function bindEvents() {
     const button = event.target.closest('button.pin');
     if (button) changePin(button, button.closest('tr').dataset.wordId);
   };
-  $('pinned-only').onchange = renderHistory;
+  const resetHistory = () => { historyPage = 0; renderHistory(); };
+  $('pinned-only').onchange = resetHistory;
+  $('history-prev').onclick = () => { historyPage--; renderHistory(); };
+  $('history-next').onclick = () => { historyPage++; renderHistory(); };
   $('study-pins').onclick = () => {
     $('mode').value = 'pinned';
     $('start-number').value = '1'; $('end-number').value = '';
@@ -386,7 +434,7 @@ function bindEvents() {
   $('mode').onchange = () => { updateOrderControl(); start(); };
   $('order').onchange = start;
   $('skip').onclick = () => { if (retryingMistakes) return; index++; revealed = false; renderCard(); };
-  $('search').oninput = $('show-inactive').onchange = $('history-sort').onchange = renderHistory;
+  $('search').oninput = $('show-inactive').onchange = $('history-sort').onchange = resetHistory;
   $('sync-now').onclick = () => sync(true);
   $('sync-form').onsubmit = async event => {
     event.preventDefault();
@@ -447,13 +495,13 @@ function bindEvents() {
   window.addEventListener('offline', connection);
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState !== 'visible') return;
-    try { setMaster(readLatest()); renderSummary(); renderSettings(); reviewUI?.render(); renderCard(); if (!$('history').hidden) renderHistory(); }
+    try { setMaster(readLatest()); renderSummary(); renderSettings(); if (!$('review').hidden) reviewUI?.render(); renderCard(); if (!$('history').hidden) renderHistory(); }
     catch (error) { notice(error.message, true); }
     void sync();
   });
   window.addEventListener('storage', event => {
     if (event.key === STATE_KEY) {
-      try { setMaster(readLatest()); renderSummary(); renderSettings(); reviewUI?.render(); renderCard(); if (!$('history').hidden) renderHistory(); }
+      try { setMaster(readLatest()); renderSummary(); renderSettings(); if (!$('review').hidden) reviewUI?.render(); renderCard(); if (!$('history').hidden) renderHistory(); }
       catch (error) { notice(error.message, true); }
     }
   });
@@ -499,13 +547,17 @@ async function boot() {
       if (!alreadySaved) throw new Error('初期単語を読み込めません。接続を確認して再読み込みしてください。');
       // An already-installed app must still start from its saved vocabulary.
     }
-    const initialize = () => initializeState(localStorage, initial);
+    const initialize = () => {
+      snapshot = initializeState(localStorage, initial);
+      rawSnapshot = localStorage.getItem(STATE_KEY);
+      return snapshot;
+    };
     setMaster(navigator.locks ? await navigator.locks.request(STATE_KEY, initialize) : initialize());
     preferences.set('reading', values());
     document.querySelectorAll('[data-book]').forEach(button => button.onclick = () => chooseBook(button.dataset.book));
     $('feed-url').value = state.settings.feedUrl;
     reviewUI = createReviewUI({ getState: () => state, startSession: startTargetedSession });
-    bindEvents(); updateOrderControl(); renderSummary(); renderSettings(); reviewUI?.render(); start();
+    bindEvents(); updateOrderControl(); renderSummary(); renderSettings(); start();
     listeningUI = createListeningUI({ getState: () => state });
     void setupOffline(); void sync();
   } catch (error) {
