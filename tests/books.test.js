@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { STATE_KEY, createState, initializeState, isUnlearned, parseFeed, recordAnswer,
+import { STATE_KEY, setPinned, createState, initializeState, isUnlearned, parseFeed, recordAnswer,
   restoreBackup, splitHistory, studyView, upsertWords, validateState } from '../core.js';
 import { classifyWord, isReviewDue } from '../repetition.js';
 import { createListeningDeck } from '../listening.js';
@@ -78,4 +78,19 @@ test('EX positions include repeats, preserve reading order and append unnumbered
   assert.deepEqual(state.readingRecords, learned.readingRecords);
   assert.deepEqual(createListeningDeck(view, {source:'ex', start:3, end:4}).map(w=>w.id), ['2','0']);
   assert.deepEqual(studyView(restoreBackup(base,state),'ex').slots, view.slots);
+});
+
+test('pins are per book, independent of learning and merge by ID on restore', () => {
+  const base = splitHistory(old);
+  const pinned = setPinned(base, 'ex', '0', true);
+  assert.deepEqual(pinned.records, base.records);
+  assert.deepEqual(pinned.readingRecords, base.readingRecords);
+  assert.ok(studyView(pinned, 'ex').pins.has('0'));
+  assert.equal(studyView(pinned, 'reading').pins.size, 0);
+  const synced = upsertWords(pinned, [{ ...words[0], meaning: '修正' }]).state;
+  const local = setPinned(base, 'reading', '0', true);
+  const merged = restoreBackup(restoreBackup(local, synced), synced);
+  assert.deepEqual(merged.pins, { ex:['0'], reading:['0'] });
+  assert.deepEqual(setPinned(merged, 'ex', '0', false).pins, { ex:[], reading:['0'] });
+  assert.throws(() => validateState({ ...merged, pins:{ ex:['missing'], reading:[] } }));
 });

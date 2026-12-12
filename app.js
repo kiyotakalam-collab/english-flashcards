@@ -1,4 +1,4 @@
-import { studyView, STATE_KEY, initializeState, validateState, recordAnswer, emptyRecord, isUnlearned, isAddedToday, markAddedToday, parseFeed, upsertWords, restoreBackup, approveDeactivations, validateFeedUrl, matchesSource, shuffleDeck } from './core.js';
+import { setPinned, studyView, STATE_KEY, initializeState, validateState, recordAnswer, emptyRecord, isUnlearned, isAddedToday, markAddedToday, parseFeed, upsertWords, restoreBackup, approveDeactivations, validateFeedUrl, matchesSource, shuffleDeck } from './core.js';
 import { createReviewUI } from './review-ui.js';
 import { createListeningUI } from './listening-ui.js';
 
@@ -88,6 +88,9 @@ async function transact(operation) {
 function renderSummary() {
   const active = new Set(state.words.filter(word => word.active).map(word => word.id));
   const total = state.records.filter(row => active.has(row.wordId)).reduce((sum, record) => ({ correct: sum.correct + record.correctCount, wrong: sum.wrong + record.wrongCount }), { correct: 0, wrong: 0 });
+  const pinnedCount = [...state.pins].filter(id => active.has(id)).length;
+  $('study-pins').textContent = `付箋で演習（${pinnedCount}語）`;
+  $('study-pins').disabled = !pinnedCount;
   $('word-count').textContent = active.size.toLocaleString();
   $('wrong-count').textContent = total.wrong.toLocaleString();
   $('accuracy').textContent = total.correct + total.wrong ? (100 * total.correct / (total.correct + total.wrong)).toFixed(1) : '—';
@@ -136,10 +139,16 @@ function start() {
   const now = new Date();
   deck = selected.map((word, i) => ({ id: word.id, number: first + i, added_at: word.added_at })).filter(word => {
     const record = recordFor(word.id);
-    return ($('mode').value !== 'missed' || record.wrongCount > 0) &&
+    return ($('mode').value !== 'pinned' || state.pins.has(word.id)) &&
+      ($('mode').value !== 'missed' || record.wrongCount > 0) &&
       ($('mode').value !== 'unlearned' || isUnlearned(record)) &&
       ($('mode').value !== 'today' || isAddedToday(word, now));
   });
+  if ($('mode').value === 'pinned') {
+    // Repeated textbook entries share one pin. Keep the first position inside the range.
+    const seen = new Set();
+    deck = deck.filter(item => !seen.has(item.id) && seen.add(item.id));
+  }
   if ($('mode').value === 'weak') deck.sort((a, b) => recordFor(b.id).wrongCount - recordFor(a.id).wrongCount);
   else if ($('order').value === 'wrong-rate') deck.sort((a, b) => compareWrongRate(recordFor(a.id), recordFor(b.id)));
   else if ($('order').value === 'random') deck = shuffleDeck(deck);
@@ -155,16 +164,40 @@ function startMistakeRetry() {
   $('session-context').hidden = false;
   renderCard(); $('card').focus();
 }
+function showPin(button, container, word) {
+  const pinned = state.pins.has(word.id);
+  container.classList.toggle('is-pinned', pinned);
+  button.setAttribute('aria-pressed', String(pinned));
+  button.setAttribute('aria-label', `${word.word}の付箋`);
+  button.textContent = pinned ? '✓ 付箋付き' : '＋ 付箋';
+  button.title = pinned ? '付箋を外す' : '付箋を付ける';
+}
+async function changePin(button, id) {
+  if (!id || button.disabled) return;
+  const source = book, enabled = !state.pins.has(id);
+  button.disabled = true;
+  try {
+    await transact(latest => setPinned(latest, source, id, enabled));
+    if (book === source && !$('history').hidden && $('mode').value === 'pinned' && !targetedSession && !retryingMistakes) start();
+    else renderCard();
+  } catch (error) { notice(error.message, true); }
+  finally { button.disabled = false; }
+}
 function renderCard() {
   while (index < deck.length && !currentWord()) { index++; revealed = false; }
   const word = currentWord();
   $('front').textContent = word?.word || (deck.length ? '今日の復習、完了。' : '対象の単語はありません');
+  $('card-pin').hidden = !word;
+  if (word) showPin($('card-pin'), $('card'), word);
+  else $('card').classList.remove('is-pinned');
   $('meaning').textContent = word?.meaning || '';
   $('card-source').textContent = word ? sourceText(word) : '';
   $('meaning').hidden = !revealed || !word;
   $('progress').textContent = word ? `No.${deck[index].number ?? state.numbers.get(word.id)?.[0]} · ${String(index + 1).padStart(2, '0')} / ${deck.length} WORDS` : `全 ${deck.length} 語`;
   $('card-wrong').textContent = word ? `この単語の累積誤答 ${recordFor(word.id).wrongCount} 回` : '';
-  $('card-hint').textContent = word ? revealed ? '思い出せましたか？ 下のボタンで記録' : 'タップして意味を確認' : '番号範囲を変えて、もう一度開始できます';
+  $('card-hint').textContent = !word && !deck.length && $('mode').value === 'pinned'
+    ? 'カードや「単語と記録」の「＋ 付箋」で選び、番号範囲も確認してください。'
+    : word ? revealed ? '思い出せましたか？ 下のボタンで記録' : 'タップして意味を確認' : '番号範囲を変えて、もう一度開始できます';
   $('card').disabled = !word;
   $('card').setAttribute('aria-expanded', String(revealed));
   $('card').setAttribute('aria-label', word ? `${word.word}：${revealed ? '意味を隠す' : '意味を表示'}` : '学習終了');
@@ -183,7 +216,7 @@ function renderHistory() {
   const query = $('search').value.trim().toLowerCase();
   const numbers = new Map([...state.numbers].map(([id, list]) => [id, list[0]]));
   const positions = new Map(state.words.map((word, position) => [word.id, position]));
-  const words = state.words.filter(word => ($('show-inactive').checked || word.active) && `${word.word} ${word.meaning}`.toLowerCase().includes(query));
+  const words = state.words.filter(word => (!$('pinned-only').checked || state.pins.has(word.id)) && ($('show-inactive').checked || word.active) && `${word.word} ${word.meaning}`.toLowerCase().includes(query));
   const byNumber = (a, b) => (numbers.get(a.id) ?? Number.MAX_SAFE_INTEGER) - (numbers.get(b.id) ?? Number.MAX_SAFE_INTEGER) || positions.get(a.id) - positions.get(b.id);
   const byWrongCount = (a, b) => recordFor(b.id).wrongCount - recordFor(a.id).wrongCount || byNumber(a, b);
   const byWrongRate = (a, b) => compareWrongRate(recordFor(a.id), recordFor(b.id)) || byNumber(a, b);
@@ -201,7 +234,10 @@ function renderHistory() {
     cell.append(name, meaning);
     const source = document.createElement('span');
     source.className = 'source-tag'; source.textContent = sourceText(word);
-    cell.append(source);
+    const pin = document.createElement('button');
+    pin.type = 'button'; pin.className = 'pin';
+    showPin(pin, row, word);
+    cell.append(source, pin);
     if (!word.active) { const label = document.createElement('span'); label.className = 'inactive'; label.textContent = '非表示'; cell.append(label); }
     row.append(number, cell);
     for (const [position, value] of [total, record.correctCount, record.wrongCount, total ? `${(100 * record.correctCount / total).toFixed(1)}%` : '—'].entries()) {
@@ -317,6 +353,19 @@ function bindEvents() {
     if (button.dataset.panel === 'history') renderHistory();
     if (button.dataset.panel === 'review') reviewUI?.render();
   }));
+  $('card-pin').onclick = () => changePin($('card-pin'), currentWord()?.id);
+  $('history-rows').onclick = event => {
+    const button = event.target.closest('button.pin');
+    if (button) changePin(button, button.closest('tr').dataset.wordId);
+  };
+  $('pinned-only').onchange = renderHistory;
+  $('study-pins').onclick = () => {
+    $('mode').value = 'pinned';
+    $('start-number').value = '1'; $('end-number').value = '';
+    updateOrderControl(); start();
+    document.querySelector('[data-panel="study"]').click();
+    $('card').focus();
+  };
   $('card').onclick = () => { if (!grading && currentWord()) { revealed = !revealed; renderCard(); } };
   $('wrong').onclick = () => grade(false); $('correct').onclick = () => grade(true);
   $('restart').onclick = start;

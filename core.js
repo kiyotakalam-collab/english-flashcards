@@ -184,6 +184,10 @@ export function validateState(data) {
     if (new Set(records.map(row => row.wordId)).size !== records.length || records.some(row => !ids.has(row.wordId))) throw new Error('学習記録のidが不正です。');
     return records;
   }
+  if (data.pins !== undefined && !SOURCE_ORDER.every(source =>
+    Array.isArray(data.pins?.[source]) && data.pins[source].every(id => ids.has(id)))) {
+    throw Error('付箋のデータが不正です。');
+  }
   const split = data.schemaVersion === 3 ? {
     readingRecords: checked(data.readingRecords), commonRecords: checked(data.commonRecords)
   } : {};
@@ -215,6 +219,17 @@ export function bookOrder(words, source) {
   return numbered.sort((a, b) => a.n - b.n).map(entry => entry.word).concat(extras);
 }
 
+export function setPinned(state, source, id, enabled) {
+  if (!SOURCE_ORDER.includes(source) || !state.words.some(word => word.id === id && matchesSource(word, source))) {
+    throw Error('この単語は現在の単語帳にありません。');
+  }
+  const pins = state.pins || { ex: [], reading: [] };
+  const selected = new Set(pins[source]);
+  if (enabled) selected.add(id);
+  else selected.delete(id);
+  return { ...state, pins: { ...pins, [source]: [...selected] } };
+}
+
 export function studyView(state, source) {
   const words = state.words.filter(word => matchesSource(word, source));
   const ids = new Set(words.map(word => word.id));
@@ -225,7 +240,7 @@ export function studyView(state, source) {
     if (!numbers.has(word.id)) numbers.set(word.id, []);
     numbers.get(word.id).push(i + 1);
   });
-  return { source, words, slots, numbers, records: records.filter(row => ids.has(row.wordId)), settings: state.settings };
+  return { source, words, slots, numbers, pins: new Set(state.pins?.[source]), records: records.filter(row => ids.has(row.wordId)), settings: state.settings };
 }
 
 export function recordAnswer(state, id, correct, now = new Date().toISOString(), source = 'ex') {
@@ -341,6 +356,12 @@ export function restoreBackup(state, data) {
       }
     }
     validateWords(next.words);
+    if (backup.pins) {
+      next.pins ??= { ex: [], reading: [] };
+      for (const source of SOURCE_ORDER) {
+        next.pins[source] = [...new Set([...next.pins[source], ...backup.pins[source]])];
+      }
+    }
     for (const key of ['records', 'readingRecords', 'commonRecords']) {
       for (const row of backup[key]) mergeRecord({ records: next[key] }, row);
     }

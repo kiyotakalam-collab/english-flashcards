@@ -600,3 +600,48 @@ test('EX follows printed numbers on sync, range selection, history and reload', 
   await expect(page.locator('#history-rows .history-number').nth(1)).toHaveText('2 / 4');
   expect((await saved(page)).records).toMatchObject([{wordId:a.id,wrongCount:1}]);
 });
+
+for (const width of [360,393]) test(`pins in history and study persist separately and filter practice at ${width}px`, async ({ page }) => {
+  await page.setViewportSize({ width, height: 820 });
+  await open(page);
+  await page.evaluate(key => {
+    const data = JSON.parse(localStorage.getItem(key));
+    data.words[0].sources = 'ex|reading';
+    data.words[0].range = 'EX:1,3';
+    data.words[1].range = 'EX:2';
+    localStorage.setItem(key, JSON.stringify(data));
+  }, key);
+  await page.reload();
+  await page.locator('#card').click();
+  await page.locator('#card-pin').click();
+  await expect(page.locator('#card')).toHaveCSS('background-color','rgb(255, 240, 245)');
+  await expect(page.locator('#meaning')).toBeVisible();
+  await page.locator('[data-book=reading]').click();
+  await expect(page.locator('#card-pin')).toHaveAttribute('aria-pressed','false');
+  await page.locator('[data-book=ex]').click();
+  await page.locator('[data-panel=history]').click();
+  await expect(page.locator('tr[data-word-id=clumsy] td').first()).toHaveCSS('background-color','rgb(255, 240, 245)');
+  await page.locator('tr[data-word-id=custody] button.pin').click();
+  await expect(page.locator('#study-pins')).toContainText('2語');
+  await page.locator('#pinned-only').check();
+  await expect(page.locator('#history-rows tr')).toHaveCount(2);
+  await page.locator('#study-pins').click();
+  await expect(page.locator('#progress')).toContainText('01 / 2');
+  await page.locator('#skip').click();
+  await expect(page.locator('#front')).toHaveText('custody');
+  await page.locator('#card-pin').click();
+  await expect(page.locator('#card-pin')).toHaveAttribute('aria-pressed','false');
+  await page.reload();
+  await page.locator('#start-number').fill('3');
+  await page.locator('#end-number').fill('3');
+  await page.locator('#mode').selectOption('pinned');
+  await page.locator('#order').selectOption('random');
+  await expect(page.locator('#progress')).toContainText('No.3 · 01 / 1');
+  expect((await saved(page)).records).toEqual([]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.locator('[data-panel=history]').click();
+  await page.locator('tr[data-word-id=clumsy] button.pin').click();
+  await expect(page.locator('#study-pins')).toBeDisabled();
+  await page.locator('[data-panel=study]').click();
+  await expect(page.locator('#front')).toHaveText('対象の単語はありません');
+});

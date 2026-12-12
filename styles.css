@@ -28,3 +28,10 @@
 .books button { min-height:48px; border:0; border-radius:12px; color:#245c4b; background:transparent; font-size:1rem; font-weight:700 }
 .books button[aria-pressed=true] { background:#245c4b; color:white }
 #unknown-list { overflow-wrap:anywhere; max-height:45vh; overflow:auto }
+
+.study-meta { align-items:center; gap:6px; flex-wrap:wrap }
+.pin, #study-pins { border:1px solid #d9a5b8; color:#883954; background:#fff8fa; font-size:13px; font-weight:700; border-radius:12px; min-height:40px; padding:7px 12px; white-space:nowrap }
+.pin[aria-pressed="true"], #study-pins:not(:disabled) { background:#fbd7e4; border-color:#cc839e; color:#792441 }
+.history-word .pin { display:block; margin-top:7px }
+#card.is-pinned, #card.is-pinned:hover, #history-rows .is-pinned td { background:#fff0f5; border-color:#ecc1d1 }
+#card.is-pinned { box-shadow:0 5px 0 #f2d2df,0 12px 30px #86254309 }
