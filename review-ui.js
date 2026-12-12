@@ -1,7 +1,7 @@
 import { matchesSource } from './core.js';
 import { classifyWord, isReviewDue, tokyoDateKey } from './repetition.js';
 
-const SOURCES = [['all', 'すべて'], ['ex', '準1級EX'], ['reading', '長文']];
+const SOURCES = [['ex', '準1級EX'], ['reading', '長文']];
 const BUCKETS = [
   ['new', '未学習', '#b9bdb1'], ['weak', '要復習', '#b88058'],
   ['learning', '定着途中', '#b59a44'], ['mastered', '安定', '#245c4b'], ['recheck', '再判定待ち', '#83a389']
@@ -34,6 +34,7 @@ export function createReviewUI({ getState, startSession }) {
   function renderMastery(rows, now) {
     const fragment = document.createDocumentFragment();
     for (const [source, label] of SOURCES) {
+      if (source !== currentSource) continue;
       const selected = rows.filter(row => matchesSource(row.word, source));
       const counts = Object.fromEntries(BUCKETS.map(([key]) => [key, 0]));
       for (const row of selected) counts[row.bucket]++;
@@ -118,7 +119,7 @@ export function createReviewUI({ getState, startSession }) {
       if (selectedDate === today) selectedDate = nextToday;
       today = nextToday;
     }
-    const rows = snapshot(now); currentSource = $('review-source').value;
+    const rows = snapshot(now); currentSource = getState().source;
     const filtered = rows.filter(row => matchesSource(row.word, currentSource));
     currentRows = sorted(filtered.filter(row => isReviewDue(row.record, now)));
     const overdue = currentRows.filter(row => Number.isFinite(row.due) && tokyoDateKey(row.due) < today).length;
@@ -134,7 +135,6 @@ export function createReviewUI({ getState, startSession }) {
     selectedDate = month === today.slice(0, 7) ? today : `${month}-01`;
     render();
   }
-  $('review-source').addEventListener('change', render);
   $('review-prev').addEventListener('click', () => moveMonth(-1));
   $('review-next').addEventListener('click', () => moveMonth(1));
   $('review-current').addEventListener('click', () => { detailMode = 'date'; month = tokyoDateKey().slice(0, 7); selectedDate = tokyoDateKey(); render(); });

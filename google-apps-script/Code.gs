@@ -20,6 +20,7 @@ function doGet() {
         item[name] = value instanceof Date ? value.toISOString() : value;
       });
       ['id', 'word', 'meaning', 'range', 'sources'].forEach(name => { item[name] = String(item[name]).trim(); });
+      if (!headers.includes('sources')) delete item.sources;
       if (!item.id || !item.word || !item.meaning) throw new Error('id, word, meaning must not be empty');
       const active = String(item.active).trim().toLowerCase();
       if (!['', 'true', 'false'].includes(active)) throw new Error('active must be TRUE or FALSE');

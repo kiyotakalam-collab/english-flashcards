@@ -136,7 +136,12 @@ export function parseFeed(text) {
   const source = text.trim();
   if (!source || source.startsWith('<')) throw new Error('公開データを取得できません。公開範囲とCSV / JSON URLを確認してください。');
   const data = source.startsWith('[') || source.startsWith('{') ? JSON.parse(source) : parseCSV(source);
-  return validateWords(Array.isArray(data) ? data : data.words);
+  const rows = Array.isArray(data) ? data : data.words;
+  const words = validateWords(rows);
+  // A legacy feed without the column carries no membership update.
+  const explicit = new Set(rows.filter(row => Object.hasOwn(row, 'sources')).map(row => row.id.trim()));
+  for (const word of words) if (!explicit.has(word.id)) word.sourcesProvided = false;
+  return words;
 }
 
 export function emptyRecord(id) {
@@ -171,22 +176,47 @@ export function createState(initialWords) {
   };
 }
 export function validateState(data) {
-  if (data?.schemaVersion !== 2 || !Array.isArray(data.records) || !data.settings || typeof data.settings.feedUrl !== 'string') throw new Error('対応していないバックアップ形式です。');
+  if (![2, 3].includes(data?.schemaVersion) || !Array.isArray(data.records) || !data.settings || typeof data.settings.feedUrl !== 'string') throw new Error('対応していないバックアップ形式です。');
   const words = validateWords(data.words), ids = new Set(words.map(word => word.id));
-  const records = data.records.map(validateRecord);
-  if (new Set(records.map(row => row.wordId)).size !== records.length || records.some(row => !ids.has(row.wordId))) throw new Error('学習記録のidが不正です。');
-  return { ...clone(data), words, records, settings: {
+  function checked(rows) {
+    if (!Array.isArray(rows)) throw new Error('学習記録がありません。');
+    const records = rows.map(validateRecord);
+    if (new Set(records.map(row => row.wordId)).size !== records.length || records.some(row => !ids.has(row.wordId))) throw new Error('学習記録のidが不正です。');
+    return records;
+  }
+  const split = data.schemaVersion === 3 ? {
+    readingRecords: checked(data.readingRecords), commonRecords: checked(data.commonRecords)
+  } : {};
+  return { ...clone(data), words, records: checked(data.records), ...split, settings: {
     feedUrl: data.settings.feedUrl,
     lastSyncAt: data.settings.lastSyncAt || null, lastSyncError: String(data.settings.lastSyncError || ''),
     lastAdded: Number(data.settings.lastAdded) || 0,
     pendingDeactivations: Array.isArray(data.settings.pendingDeactivations) ? data.settings.pendingDeactivations.filter(id => ids.has(id)) : []
   } };
 }
-export function recordAnswer(state, id, correct, now = new Date().toISOString()) {
+// v3 keeps records for EX, with independent reading and archived v2 rows.
+export function splitHistory(state) {
+  if (state.schemaVersion === 3) return state;
+  const words = new Map(state.words.map(word => [word.id, word]));
+  const forSource = source => clone(state.records.filter(row => matchesSource(words.get(row.wordId), source)));
+  return { ...state, schemaVersion: 3, commonRecords: clone(state.records),
+    records: forSource('ex'), readingRecords: forSource('reading') };
+}
+
+export function studyView(state, source) {
+  const words = state.words.filter(word => matchesSource(word, source));
+  const ids = new Set(words.map(word => word.id));
+  const records = source === 'reading' ? state.readingRecords : state.records;
+  return { source, words, records: records.filter(row => ids.has(row.wordId)), settings: state.settings };
+}
+
+export function recordAnswer(state, id, correct, now = new Date().toISOString(), source = 'ex') {
   const next = clone(state);
-  if (!next.words.some(word => word.id === id && word.active)) throw new Error('この単語は現在の学習対象ではありません。');
-  let record = next.records.find(row => row.wordId === id);
-  if (!record) { record = emptyRecord(id); next.records.push(record); }
+  if (!next.words.some(word => word.id === id && word.active &&
+      (state.schemaVersion === 2 || (SOURCE_ORDER.includes(source) && matchesSource(word, source))))) throw new Error('この単語は現在の学習対象ではありません。');
+  const rows = source === 'reading' ? next.readingRecords : next.records;
+  let record = rows.find(row => row.wordId === id);
+  if (!record) { record = emptyRecord(id); rows.push(record); }
   const schedule = scheduleAnswer(record, correct, now);
   const scheduleTime = new Date(now).toISOString();
   const field = correct ? 'correctCount' : 'wrongCount';
@@ -198,6 +228,8 @@ export function recordAnswer(state, id, correct, now = new Date().toISOString())
   return next;
 }
 export function upsertWords(state, incoming, now = new Date().toISOString()) {
+  const explicit = new Set(Array.isArray(incoming) ? incoming.filter(row =>
+    row && Object.hasOwn(row, 'sources') && row.sourcesProvided !== false).map(row => String(row.id).trim()) : []);
   incoming = validateWords(incoming);
   const date = addedAt(now instanceof Date ? now.toISOString() : now);
   if (!date) throw new Error('追加日が不正です。');
@@ -208,7 +240,7 @@ export function upsertWords(state, incoming, now = new Date().toISOString()) {
   const incomingById = new Map(incoming.map(word => [word.id, word]));
   const finalWords = next.words.map(word => {
     const updated = incomingById.get(word.id);
-    return updated ? { ...updated, sources: mergeSources(word.sources, updated.sources) } : word;
+    return updated || word;
   });
   finalWords.push(...incoming.filter(word => !ids.has(word.id)));
   validateWords(finalWords);
@@ -220,7 +252,7 @@ export function upsertWords(state, incoming, now = new Date().toISOString()) {
     if (old) {
       if (!word.active && old.active) pending.add(word.id);
       else pending.delete(word.id);
-      const replacement = { ...word, sources: mergeSources(old.sources, word.sources), active: word.active ? true : old.active };
+      const replacement = { ...word, sources: explicit.has(word.id) ? word.sources : old.sources, active: word.active ? true : old.active };
       if (old.added_at) replacement.added_at = old.added_at;
       if (JSON.stringify(old) !== JSON.stringify(replacement)) updated++;
       next.words[next.words.findIndex(row => row.id === word.id)] = replacement;
@@ -262,6 +294,37 @@ function mergeRecord(state, incoming) {
   }
 }
 export function restoreBackup(state, data) {
+  if (state.schemaVersion === 3) {
+    const next = clone(state);
+    // Convert only the import. Never redistribute rows from the live archive.
+    let backup;
+    if (Array.isArray(data)) {
+      backup = splitHistory(restoreBackup(createState(state.words), data));
+    } else {
+      const imported = validateState(data);
+      if (imported.schemaVersion === 2) {
+        const known = new Map(state.words.map(word => [word.id, word.sources]));
+        imported.words.forEach((word, i) => {
+          if (!Object.hasOwn(data.words[i], 'sources')) word.sources = known.get(word.id) || '';
+        });
+      }
+      backup = splitHistory(imported);
+    }
+    const existing = new Map(next.words.map(word => [word.id, word]));
+    for (const word of backup.words) {
+      const old = existing.get(word.id);
+      if (!old) next.words.push(word);
+      else {
+        if (!old.added_at && word.added_at) old.added_at = word.added_at;
+        if (!next.settings.lastSyncAt) old.sources = word.sources;
+      }
+    }
+    validateWords(next.words);
+    for (const key of ['records', 'readingRecords', 'commonRecords']) {
+      for (const row of backup[key]) mergeRecord({ records: next[key] }, row);
+    }
+    return next;
+  }
   const next = clone(state);
   next.records = next.records.map(validateRecord);
   if (Array.isArray(data)) {
@@ -304,8 +367,7 @@ export function initializeState(storage, initialWords) {
   const saved = storage.getItem(STATE_KEY);
   const parsed = saved ? JSON.parse(saved) : null;
   let state = saved ? validateState(parsed) : createState(initialWords);
-  let changed = Boolean(saved && parsed.records.some(record =>
-    ['correctStreak', 'intervalDays', 'nextReviewAt', 'answerHistory'].some(field => record[field] === undefined)));
+  if (state.schemaVersion === 3) return state;
   if (!state.legacyMigrated) {
     const legacy = storage.getItem(LEGACY_KEY);
     if (legacy) {
@@ -314,18 +376,18 @@ export function initializeState(storage, initialWords) {
       if (data.length) state = restoreBackup(state, data);
     }
     state.legacyMigrated = true;
-    changed = true;
   }
   // The original bundled 308 words are EX vocabulary even on old saved devices.
   // Never replace saved word text, IDs, scores or other provenance.
   const seedSources = new Map(initialWords.map(word => [word.id, normalizeSources(word.sources)]));
-  state.words = state.words.map(word => {
-    const sources = mergeSources(word.sources, seedSources.get(word.id));
+  state.words = state.words.map((word, index) => {
+    if (parsed?.words[index] && Object.hasOwn(parsed.words[index], 'sources')) return word;
+    const sources = seedSources.get(word.id) || word.sources;
     if (sources === word.sources) return word;
-    changed = true;
     return { ...word, sources };
   });
-  if (changed) storage.setItem(STATE_KEY, JSON.stringify(state));
+  state = splitHistory(state);
+  storage.setItem(STATE_KEY, JSON.stringify(state));
   return state;
 }
 export function validateFeedUrl(value) {

@@ -190,7 +190,7 @@ test('source tags filter EX and reading without creating duplicate cards or scor
   assert.equal(state.words.filter(word => matchesSource(word, 'reading')).length, 0);
   state = recordAnswer(state, 'clumsy', false);
   const reading = { id: 'reading-only', word: 'reading-only', meaning: '長文の語', sources: 'reading' };
-  state = upsertWords(state, [reading, {id:'clumsy', word:'clumsy', meaning:'訳', sources:'reading'}]).state;
+  state = upsertWords(state, [reading, {id:'clumsy', word:'clumsy', meaning:'訳', sources:'ex|reading'}]).state;
   assert.equal(state.words.length, 309);
   assert.equal(state.words[0].sources, 'ex|reading');
   assert.equal(state.records[0].wrongCount, 1);

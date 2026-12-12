@@ -1,4 +1,4 @@
-import { STATE_KEY, initializeState, validateState, recordAnswer, emptyRecord, isUnlearned, isAddedToday, markAddedToday, parseFeed, upsertWords, restoreBackup, approveDeactivations, validateFeedUrl, matchesSource, shuffleDeck } from './core.js';
+import { studyView, STATE_KEY, initializeState, validateState, recordAnswer, emptyRecord, isUnlearned, isAddedToday, markAddedToday, parseFeed, upsertWords, restoreBackup, approveDeactivations, validateFeedUrl, matchesSource, shuffleDeck } from './core.js';
 import { createReviewUI } from './review-ui.js';
 import { createListeningUI } from './listening-ui.js';
 
@@ -8,6 +8,50 @@ let state, deck = [], index = 0, revealed = false, grading = false;
 let sessionMistakes = new Set(), retryingMistakes = false;
 let activeNumberById = new Map();
 let syncPromise = null, syncController, installPrompt, registration, updateRequested = false;
+let master, book = 'ex';
+const controls = ['mode', 'order', 'start-number', 'end-number', 'history-sort', 'search',
+  'listen-mode', 'listen-start', 'listen-end', 'listen-rate', 'listen-translation-delay', 'listen-word-delay'];
+const preferences = new Map();
+const sessions = new Map();
+const values = () => controls.map(id => $(id).value);
+function setMaster(next) {
+  if (master && master !== next) {
+    const changed = next.words.some((word, i) => {
+      const old = master.words[i];
+      return old && (old.sources !== word.sources || old.active !== word.active);
+    });
+    if (changed) {
+      listeningUI?.stop();
+      sessions.clear();
+      const active = next.words.filter(word => word.active && matchesSource(word, book));
+      activeNumberById = new Map(active.map((word, i) => [word.id, i + 1]));
+    }
+  }
+  master = next;
+  state = studyView(master, book);
+}
+function chooseBook(next) {
+  if (grading || next === book) return;
+  listeningUI?.stop();
+  preferences.set(book, values());
+  sessions.set(book, { deck, index, sessionMistakes, retryingMistakes, targetedSession, activeNumberById,
+    context: $('session-context').textContent, hidden: $('session-context').hidden });
+  book = next;
+  setMaster(master);
+  document.querySelectorAll('[data-book]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.book === book)));
+  preferences.get(book).forEach((value, i) => { $(controls[i]).value = value; });
+  updateOrderControl(); renderSummary(); reviewUI.render();
+  if (!$('history').hidden) renderHistory();
+  const saved = sessions.get(book);
+  if (!saved || !saved.deck.length) start();
+  else {
+    ({ deck, index, sessionMistakes, retryingMistakes, targetedSession, activeNumberById } = saved);
+    revealed = false;
+    $('session-context').textContent = saved.context;
+    $('session-context').hidden = saved.hidden;
+    renderCard();
+  }
+}
 const formatDate = date => date ? new Date(date).toLocaleString('ja-JP') : '未同期';
 const recordFor = id => state.records.find(record => record.wordId === id) || emptyRecord(id);
 const currentWord = () => state.words.find(word => word.id === deck[index] && word.active);
@@ -20,7 +64,9 @@ function notice(message, error = false) {
 function readLatest() {
   const saved = localStorage.getItem(STATE_KEY);
   if (!saved) throw new Error('保存データが見つかりません。再読み込みしてバックアップを確認してください。');
-  return validateState(JSON.parse(saved));
+  const latest = validateState(JSON.parse(saved));
+  if (latest.schemaVersion !== 3) throw Error('旧版の画面を閉じて再読み込みしてください。');
+  return latest;
 }
 async function transact(operation) {
   const write = () => {
@@ -28,7 +74,7 @@ async function transact(operation) {
     // One atomic write: failed quota/storage writes leave the previous state intact.
     try { localStorage.setItem(STATE_KEY, JSON.stringify(next)); }
     catch { throw new Error('端末に保存できません。空き容量・ブラウザの保存設定を確認し、JSONを書き出してください。'); }
-    state = next;
+    setMaster(next);
     renderSummary(); renderSettings(); reviewUI?.render();
     if (!$('history').hidden) renderHistory();
   };
@@ -36,8 +82,9 @@ async function transact(operation) {
   else write();
 }
 function renderSummary() {
-  const total = state.records.reduce((sum, record) => ({ correct: sum.correct + record.correctCount, wrong: sum.wrong + record.wrongCount }), { correct: 0, wrong: 0 });
-  $('word-count').textContent = state.words.filter(word => word.active).length.toLocaleString();
+  const active = new Set(state.words.filter(word => word.active).map(word => word.id));
+  const total = state.records.filter(row => active.has(row.wordId)).reduce((sum, record) => ({ correct: sum.correct + record.correctCount, wrong: sum.wrong + record.wrongCount }), { correct: 0, wrong: 0 });
+  $('word-count').textContent = active.size.toLocaleString();
   $('wrong-count').textContent = total.wrong.toLocaleString();
   $('accuracy').textContent = total.correct + total.wrong ? (100 * total.correct / (total.correct + total.wrong)).toFixed(1) : '—';
   updateRangeLimits();
@@ -45,7 +92,7 @@ function renderSummary() {
 }
 function updateRangeLimits() {
   if (!state) return;
-  const total = state.words.filter(word => word.active && matchesSource(word, $('source-filter').value)).length;
+  const total = state.words.filter(word => word.active).length;
   const maximum = Math.max(total, 1);
   $('start-number').max = String(maximum); $('end-number').max = String(maximum);
   $('range-help').textContent = total ? `選択した登録元の1〜${total}番から出題できます。終了を空欄にすると最後まで出題します。` : 'この登録元に出題できる単語はありません。';
@@ -73,7 +120,7 @@ function start() {
   sessionMistakes = new Set(); retryingMistakes = false;
   targetedSession = null;
   $('session-context').hidden = true;
-  const activeWords = state.words.filter(word => word.active && matchesSource(word, $('source-filter').value));
+  const activeWords = state.words.filter(word => word.active);
   activeNumberById = new Map(activeWords.map((word, position) => [word.id, position + 1]));
   const total = activeWords.length;
   let first = Number.parseInt($('start-number').value, 10);
@@ -91,6 +138,7 @@ function start() {
       ($('mode').value !== 'today' || isAddedToday(word, now));
   }).map(word => word.id);
   if ($('mode').value === 'weak') deck.sort((a, b) => recordFor(b).wrongCount - recordFor(a).wrongCount);
+  else if ($('order').value === 'wrong-rate') deck.sort((a, b) => compareWrongRate(recordFor(a), recordFor(b)));
   else if ($('order').value === 'random') deck = shuffleDeck(deck);
   index = 0; revealed = false; renderCard();
 }
@@ -105,7 +153,7 @@ function startMistakeRetry() {
   renderCard(); $('card').focus();
 }
 function renderCard() {
-  while (index < deck.length && !currentWord()) index++;
+  while (index < deck.length && !currentWord()) { index++; revealed = false; }
   const word = currentWord();
   $('front').textContent = word?.word || (deck.length ? '今日の復習、完了。' : '対象の単語はありません');
   $('meaning').textContent = word?.meaning || '';
@@ -123,19 +171,19 @@ function renderCard() {
   $('retry-mistakes').hidden = retryingMistakes || !!word || sessionMistakes.size === 0;
   $('session-done-text').textContent = retryingMistakes ? '今回の誤答をすべて正解しました。' : sessionMistakes.size ? `今回間違えた ${sessionMistakes.size} 語を復習できます。` : '今回のテストは終了しました。';
 }
+function compareWrongRate(a, b) {
+  const first = a.correctCount + a.wrongCount, second = b.correctCount + b.wrongCount;
+  if (!first || !second) return second - first;
+  return b.wrongCount / second - a.wrongCount / first || b.wrongCount - a.wrongCount;
+}
 function renderHistory() {
   const query = $('search').value.trim().toLowerCase();
-  const numbers = new Map(state.words.filter(word => word.active && matchesSource(word, $('history-source').value)).map((word, position) => [word.id, position + 1]));
+  const numbers = new Map(state.words.filter(word => word.active).map((word, position) => [word.id, position + 1]));
   const positions = new Map(state.words.map((word, position) => [word.id, position]));
-  const words = state.words.filter(word => ($('show-inactive').checked || word.active) && matchesSource(word, $('history-source').value) && `${word.word} ${word.meaning}`.toLowerCase().includes(query));
+  const words = state.words.filter(word => ($('show-inactive').checked || word.active) && `${word.word} ${word.meaning}`.toLowerCase().includes(query));
   const byNumber = (a, b) => (numbers.get(a.id) ?? Number.MAX_SAFE_INTEGER) - (numbers.get(b.id) ?? Number.MAX_SAFE_INTEGER) || positions.get(a.id) - positions.get(b.id);
   const byWrongCount = (a, b) => recordFor(b.id).wrongCount - recordFor(a.id).wrongCount || byNumber(a, b);
-  const byWrongRate = (a, b) => {
-    const aRecord = recordFor(a.id), bRecord = recordFor(b.id);
-    const aTotal = aRecord.correctCount + aRecord.wrongCount, bTotal = bRecord.correctCount + bRecord.wrongCount;
-    if (!aTotal || !bTotal) return bTotal - aTotal || byNumber(a, b);
-    return bRecord.wrongCount / bTotal - aRecord.wrongCount / aTotal || byWrongCount(a, b);
-  };
+  const byWrongRate = (a, b) => compareWrongRate(recordFor(a.id), recordFor(b.id)) || byNumber(a, b);
   const comparator = { number: byNumber, 'wrong-count': byWrongCount, 'wrong-rate': byWrongRate }[$('history-sort').value] || byNumber;
   words.sort(comparator);
   $('history-count').textContent = `${words.length} 語`;
@@ -167,6 +215,14 @@ function renderHistory() {
   $('history-rows').replaceChildren(fragment);
 }
 function renderSettings() {
+  const unknown = master.words.filter(word => !word.sources);
+  $('unknown-count').textContent = `未分類の単語（${unknown.length} 語）`;
+  const archive = new Map(master.commonRecords.map(row => [row.wordId, row]));
+  $('unknown-list').replaceChildren(...unknown.map(word => {
+    const li = document.createElement('li'), row = archive.get(word.id);
+    li.textContent = `${word.word} · ${word.meaning} [${word.id}] 旧正答 ${row?.correctCount || 0} / 旧誤答 ${row?.wrongCount || 0}`;
+    return li;
+  }));
   const settings = state.settings;
   $('last-sync').textContent = formatDate(settings.lastSyncAt);
   $('last-added').textContent = settings.lastSyncAt ? `${settings.lastAdded} 語` : '—';
@@ -184,7 +240,13 @@ async function grade(correct) {
   if (!word || !revealed || grading) return;
   grading = true; renderCard();
   try {
-    await transact(latest => recordAnswer(latest, word.id, correct));
+    const currentDeck = deck;
+    const source = book;
+    await transact(latest => {
+      if (currentDeck !== deck || !revealed || currentWord()?.id !== word.id) throw Error('問題が変更されました。');
+      return recordAnswer(latest, word.id, correct, undefined, source);
+    });
+    if (currentDeck !== deck) return;
     if (retryingMistakes) {
       if (correct) sessionMistakes.delete(word.id);
     } else if (!correct) sessionMistakes.add(word.id);
@@ -220,8 +282,9 @@ async function runSync(manual) {
     });
     if (result) {
       notice(`同期しました。${result.added} 語追加・${result.updated} 語更新。学習回数はそのままです。${result.added ? '追加語は「最初から」で出題されます。' : ''}`);
-      // Do not reset an ongoing session when automatic synchronization finishes.
-      renderCard();
+      // A formerly empty book can become available on sync.
+      if (!deck.length && !targetedSession) start();
+      else renderCard();
     }
   } catch (error) {
     const message = error.name === 'AbortError' ? '同期を中断しました（時間切れ、またはURL変更）。' : `同期失敗：${error.message}。URL・公開設定・CORSを確認してください。`;
@@ -251,12 +314,12 @@ function bindEvents() {
     if (button.dataset.panel === 'history') renderHistory();
     if (button.dataset.panel === 'review') reviewUI?.render();
   }));
-  $('card').onclick = () => { if (currentWord()) { revealed = !revealed; renderCard(); } };
+  $('card').onclick = () => { if (!grading && currentWord()) { revealed = !revealed; renderCard(); } };
   $('wrong').onclick = () => grade(false); $('correct').onclick = () => grade(true);
   $('restart').onclick = start;
   $('mark-added-today').onclick = async () => {
     try {
-      const words = state.words.filter(word => word.active && matchesSource(word, $('source-filter').value));
+      const words = state.words.filter(word => word.active);
       const first = Number($('start-number').value), last = Number($('end-number').value);
       if (!$('end-number').value.trim() || !Number.isInteger(first) || !Number.isInteger(last) || first < 1 || last < first || last > words.length) throw new Error('先に、今日追加した単語の開始番号と終了番号を指定してください。終了番号は空欄にしないでください。');
       const ids = words.slice(first - 1, last).filter(word => !word.added_at).map(word => word.id);
@@ -270,9 +333,8 @@ function bindEvents() {
   $('again').onclick = () => targetedSession ? startTargetedSession(targetedSession.ids, targetedSession.label, targetedSession.source) : start();
   $('mode').onchange = () => { updateOrderControl(); start(); };
   $('order').onchange = start;
-  $('source-filter').onchange = () => { $('start-number').value = '1'; $('end-number').value = ''; updateRangeLimits(); start(); };
   $('skip').onclick = () => { if (retryingMistakes) return; index++; revealed = false; renderCard(); };
-  $('search').oninput = $('show-inactive').onchange = $('history-sort').onchange = $('history-source').onchange = renderHistory;
+  $('search').oninput = $('show-inactive').onchange = $('history-sort').onchange = renderHistory;
   $('sync-now').onclick = () => sync(true);
   $('sync-form').onsubmit = async event => {
     event.preventDefault();
@@ -288,7 +350,7 @@ function bindEvents() {
     } catch (error) { notice(error.message, true); }
   };
   $('backup').onclick = () => {
-    try { state = readLatest(); download(JSON.stringify({ ...state, exportedAt: new Date().toISOString() }, null, 2), `kotoba-backup-${new Date().toISOString().slice(0, 10)}.json`); }
+    try { setMaster(readLatest()); download(JSON.stringify({ ...master, exportedAt: new Date().toISOString() }, null, 2), `kotoba-backup-${new Date().toISOString().slice(0, 10)}.json`); }
     catch (error) { notice(error.message, true); }
   };
   $('restore').onchange = async event => {
@@ -297,21 +359,21 @@ function bindEvents() {
       if (file.size > 10 * 1024 * 1024) throw new Error('10MB以下のJSONファイルを指定してください。');
       const data = JSON.parse(await file.text());
       const preview = restoreBackup(readLatest(), data);
-      const increased = preview.records.filter(record => {
-        const old = recordFor(record.wordId);
+      const increased = ['records', 'readingRecords', 'commonRecords'].flatMap(key => preview[key].filter(record => {
+        const old = master[key].find(row => row.wordId === record.wordId) || emptyRecord(record.wordId);
         return record.correctCount > old.correctCount || record.wrongCount > old.wrongCount;
-      }).length;
-      if (!confirm(`「${file.name}」を取り込みます。\n履歴が増える単語：${increased} 語\n追加される単語：${preview.words.length - state.words.length} 語\n現在の正答・誤答回数は減りません。続けますか？`)) return;
+      })).length;
+      if (!confirm(`「${file.name}」を取り込みます。\n増加する記録（旧共通含む）：${increased} 件\n追加される単語：${preview.words.length - master.words.length} 語\n現在の正答・誤答回数は減りません。続けますか？`)) return;
       await transact(latest => restoreBackup(latest, data));
-      start(); notice('バックアップを取り込みました。現在とバックアップの大きい回数をそれぞれ保持しました。');
+      sessions.clear(); listeningUI.stop(); start(); notice('バックアップを取り込みました。現在とバックアップの大きい回数をそれぞれ保持しました。');
     } catch (error) { notice(`取り込めませんでした：${error.message} 現在の履歴は変更していません。`, true); }
     finally { event.target.value = ''; }
   };
   $('approve-inactive').onclick = async () => {
     try {
-      state = readLatest();
+      setMaster(readLatest());
       const pending = state.settings.pendingDeactivations;
-      const names = state.words.filter(word => pending.includes(word.id)).map(word => word.word);
+      const names = master.words.filter(word => pending.includes(word.id)).map(word => word.word);
       if (!confirm(`次の ${names.length} 語を学習対象から非表示にします。履歴は保持します。\n\n${names.join('、')}`)) return;
       await transact(latest => {
         // Approval is limited to the IDs actually displayed to the user.
@@ -333,13 +395,13 @@ function bindEvents() {
   window.addEventListener('offline', connection);
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState !== 'visible') return;
-    try { state = readLatest(); renderSummary(); renderSettings(); reviewUI?.render(); renderCard(); if (!$('history').hidden) renderHistory(); }
+    try { setMaster(readLatest()); renderSummary(); renderSettings(); reviewUI?.render(); renderCard(); if (!$('history').hidden) renderHistory(); }
     catch (error) { notice(error.message, true); }
     void sync();
   });
   window.addEventListener('storage', event => {
     if (event.key === STATE_KEY) {
-      try { state = readLatest(); renderSummary(); renderSettings(); reviewUI?.render(); renderCard(); if (!$('history').hidden) renderHistory(); }
+      try { setMaster(readLatest()); renderSummary(); renderSettings(); reviewUI?.render(); renderCard(); if (!$('history').hidden) renderHistory(); }
       catch (error) { notice(error.message, true); }
     }
   });
@@ -385,7 +447,10 @@ async function boot() {
       if (!alreadySaved) throw new Error('初期単語を読み込めません。接続を確認して再読み込みしてください。');
       // An already-installed app must still start from its saved vocabulary.
     }
-    state = initializeState(localStorage, initial);
+    const initialize = () => initializeState(localStorage, initial);
+    setMaster(navigator.locks ? await navigator.locks.request(STATE_KEY, initialize) : initialize());
+    preferences.set('reading', values());
+    document.querySelectorAll('[data-book]').forEach(button => button.onclick = () => chooseBook(button.dataset.book));
     $('feed-url').value = state.settings.feedUrl;
     reviewUI = createReviewUI({ getState: () => state, startSession: startTargetedSession });
     bindEvents(); updateOrderControl(); renderSummary(); renderSettings(); reviewUI?.render(); start();

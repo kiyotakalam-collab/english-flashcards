@@ -15,7 +15,7 @@ function day(value) {
   return new Date(date.getTime() + 9 * 3600000).toISOString().slice(0, 10);
 }
 function validate(state) {
-  if (state?.schemaVersion !== 2 || !Array.isArray(state.words) || !state.words.length || state.words.length > 50000 ||
+  if (![2, 3].includes(state?.schemaVersion) || !Array.isArray(state.words) || !state.words.length || state.words.length > 50000 ||
       !Array.isArray(state.records) || !state.settings) throw Error('このブラウザーの単語データを読み取れません。変更していません。');
   const ids = new Set();
   for (const word of state.words) {

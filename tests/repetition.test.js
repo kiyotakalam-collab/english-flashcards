@@ -104,7 +104,7 @@ test('old schemaVersion 2 storage migrates once under the same key without inven
   const original = { ...createState(words), records: [historical('wrong')], legacyMigrated: true };
   const storage = store({ [STATE_KEY]: JSON.stringify(original) });
   const migrated = initializeState(storage, words);
-  assert.equal(migrated.schemaVersion, 2);
+  assert.equal(migrated.schemaVersion, 3);
   assert.equal(STATE_KEY, 'ex_flashcards_pwa_v2');
   assert.deepEqual(migrated.records[0], { ...historical('wrong'), ...normalizeSchedule(), answerHistory: [] });
   assert.equal(migrated.words[0].sources, 'ex');
@@ -193,7 +193,7 @@ test('sync and deactivation preserve every review and its schedule without dupli
   const updated = upsertWords(original, [{ ...words[0], meaning: '修正', sources: 'reading', active: false }]).state;
   const hidden = approveDeactivations(updated);
   assert.deepEqual(hidden.records, original.records);
-  assert.equal(hidden.words[0].sources, 'ex|reading');
+  assert.equal(hidden.words[0].sources, 'reading');
   assert.throws(() => answer(hidden, true));
 });
 

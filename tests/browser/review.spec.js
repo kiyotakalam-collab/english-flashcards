@@ -119,7 +119,7 @@ test('real service worker retains review state after closing and reopening offli
   expect((await saved(restarted)).records).toEqual(before.records);
   await restarted.locator('[data-panel="review"]').click();
   await expect(restarted.locator('#review-days [data-date]')).not.toHaveCount(0);
-  await expect(restarted.locator('#review-mastery-sources [data-source="all"] [data-bucket="weak"] .bucket-count')).toHaveText('1');
+  await expect(restarted.locator('#review-mastery-sources [data-source="ex"] [data-bucket="weak"] .bucket-count')).toHaveText('1');
   await answerFirst(restarted, true);
   await restarted.reload();
   await expect(restarted.locator('#card-wrong')).toContainText('1 回');
@@ -139,9 +139,11 @@ for (const width of [360, 393]) {
     await expect(page.locator('#review-due-count')).toHaveText('0');
     await expect(page.locator('#review-start-today')).toBeDisabled();
     await expect(page.locator('#review-start-date')).toBeDisabled();
-    await expect(page.locator('#review-mastery-sources [data-source="all"] [data-bucket="new"] .bucket-count')).toHaveText('308');
+    await expect(page.locator('#review-mastery-sources [data-source="ex"] [data-bucket="new"] .bucket-count')).toHaveText('308');
+    await expect(page.locator('#review-mastery-sources [data-source="ex"] [data-bucket="new"] .bucket-percentage')).toHaveText('100.0%');
+    await page.locator('[data-book="reading"]').click();
     await expect(page.locator('#review-mastery-sources [data-source="reading"] .mastery-total')).toHaveText('0 語');
-    await expect(page.locator('#review-mastery-sources [data-source="all"] [data-bucket="new"] .bucket-percentage')).toHaveText('100.0%');
+    await expect(page.locator('#review-mastery-sources [data-source="ex"]')).toHaveCount(0);
     await expect(page.locator('#review-mastery-sources [data-source="reading"] [data-bucket="new"] .bucket-percentage')).toHaveText('0.0%');
     await noOverflow(page);
     const month = await page.locator('#review-month').textContent();
@@ -150,7 +152,7 @@ for (const width of [360, 393]) {
     await noOverflow(page);
     await page.locator('#review-prev').click();
     await expect(page.locator('#review-month')).toHaveText(month);
-    await page.locator('#review-source').selectOption('reading');
+    await page.locator('[data-book="reading"]').click();
     await expect(page.locator('#review-due-count')).toHaveText('0');
     await expect(page.locator('#review-start-today')).toBeDisabled();
     await noOverflow(page);
@@ -181,14 +183,14 @@ test('an existing v2 device preserves counters and corrected vocabulary during r
   expect(migrated.records[0]).toMatchObject({ correctStreak: 0, intervalDays: 0, nextReviewAt: null, answerHistory: [] });
   expect(migrated.words[0]).toMatchObject({ id: 'clumsy', meaning: '端末で修正済みの訳', sources: 'ex' });
   await page.locator('[data-panel="review"]').click();
-  await expect(page.locator('#review-mastery-sources [data-source="all"] [data-bucket="recheck"] .bucket-count')).toHaveText('1');
-  await expect(page.locator('#review-mastery-sources [data-source="all"] [data-bucket="recheck"] .bucket-percentage')).toHaveText('0.3%');
+  await expect(page.locator('#review-mastery-sources [data-source="ex"] [data-bucket="recheck"] .bucket-count')).toHaveText('1');
+  await expect(page.locator('#review-mastery-sources [data-source="ex"] [data-bucket="recheck"] .bucket-percentage')).toHaveText('0.3%');
   await page.reload();
   await expect(page.locator('#word-count')).toHaveText('308');
   expect((await saved(page)).records).toMatchObject(oldState.records);
 });
 
-test('shared EX/reading card has one schedule, calendar launch, and overdue review', async ({ page }) => {
+test('shared EX/reading card has independent schedules, calendar launch, and overdue review', async ({ page }) => {
   await page.clock.setFixedTime(new Date('2026-11-10T03:00:00.000Z'));
   await open(page);
   const feedURL = 'https://sheets.example.test/review-shared';
@@ -220,17 +222,19 @@ test('shared EX/reading card has one schedule, calendar launch, and overdue revi
   const recovered = (await saved(page)).records.find(row => row.wordId === 'clumsy');
   expect(recovered).toMatchObject({ wrongCount: 1, correctCount: 1, correctStreak: 1, intervalDays: 1 });
   await page.locator('[data-panel="review"]').click();
-  for (const source of ['all', 'ex', 'reading']) {
-    await expect(page.locator(`#review-mastery-sources [data-source="${source}"] [data-bucket="learning"] .bucket-count`)).toHaveText('1');
-    await expect(page.locator(`#review-mastery-sources [data-source="${source}"] [data-bucket="learning"] .bucket-percentage`)).toHaveText(source === 'reading' ? '100.0%' : '0.3%');
+  for (const source of ['reading', 'ex']) {
+    await page.locator(`[data-book="${source}"]`).click();
+    await expect(page.locator(`#review-mastery-sources [data-source="${source}"] [data-bucket="${source === 'reading' ? 'new' : 'learning'}"] .bucket-count`)).toHaveText('1');
+    await expect(page.locator(`#review-mastery-sources [data-source="${source}"] [data-bucket="${source === 'reading' ? 'new' : 'learning'}"] .bucket-percentage`)).toHaveText(source === 'reading' ? '100.0%' : '0.3%');
     await expect(page.locator(`#review-mastery-sources [data-source="${source}"] .mastery-total`)).toHaveText(source === 'reading' ? '1 語' : '308 語');
   }
   await page.clock.setFixedTime(new Date('2026-11-12T03:00:00.000Z'));
   await page.locator('[data-panel="review"]').click();
-  for (const source of ['all', 'ex', 'reading']) {
-    await page.locator('#review-source').selectOption(source);
-    await expect(page.locator('#review-due-count')).toHaveText('1');
-    await expect(page.locator('#review-overdue-count')).toContainText('1');
+  for (const source of ['reading', 'ex']) {
+    await page.locator(`[data-book="${source}"]`).click();
+    await expect(page.locator('#review-start-today')).toBeEnabled({ enabled: source === 'ex' });
+    await expect(page.locator('#review-due-count')).toHaveText(source === 'reading' ? '0' : '1');
+    await expect(page.locator('#review-overdue-count')).toContainText(source === 'reading' ? '0' : '1');
   }
   await page.locator('#review-start-today').click();
   await expect(page.locator('#front')).toHaveText('clumsy');
@@ -291,24 +295,25 @@ test('due list includes overdue but keeps reassessment and future deadlines sepa
     record(future, '2026-11-09T04:00:00.000Z', 'correct', '2026-11-10T04:00:00.000Z'),
     { wordId: oldWrong.id, correctCount: 3, wrongCount: 17, lastReviewedAt: null, lastResult: 'wrong' }
   ];
+  fixture.readingRecords = [fixture.records[0]];
   await restore(page, fixture);
   await page.locator('[data-panel="review"]').click();
   await expect(page.locator('#review-due-count')).toHaveText('2');
   await expect(page.locator('#review-overdue-count')).toContainText('1');
-  const recheck = page.locator('#review-mastery-sources [data-source="all"] [data-bucket="recheck"]');
+  const recheck = page.locator('#review-mastery-sources [data-source="ex"] [data-bucket="recheck"]');
   await expect(recheck.locator('.bucket-count')).toHaveText('1');
   await expect(recheck.locator('.bucket-percentage')).toHaveText('0.3%');
-  await expect(page.locator('#review-mastery-sources [data-source="all"] .mastery-total')).toHaveText('308 語');
+  await expect(page.locator('#review-mastery-sources [data-source="ex"] .mastery-total')).toHaveText('308 語');
   await page.locator('#review-show-due').click();
   await expect(page.locator('#review-date-count')).toHaveText('2 語');
   const listed = page.locator('#review-date-words [data-word-id]');
   expect((await listed.evaluateAll(rows => rows.map(row => row.dataset.wordId))).sort())
     .toEqual([overdue.id, dueNow.id].sort());
   await expect(page.locator(`#review-date-words [data-word-id="${oldWrong.id}"]`)).toHaveCount(0);
-  await page.locator('#review-source').selectOption('reading');
+  await page.locator('[data-book="reading"]').click();
   await expect(page.locator('#review-due-count')).toHaveText('1');
   await expect(listed).toHaveCount(1);
-  await page.locator('#review-source').selectOption('all');
+  await page.locator('[data-book="ex"]').click();
   await page.locator('#review-start-date').click();
   const studied = [];
   for (let i = 0; i < 2; i++) {

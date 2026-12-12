@@ -44,14 +44,14 @@ export function createListeningUI({ getState }) {
     if (!player.supported) show('このブラウザは読み上げ非対応です。AndroidのChromeでお試しください。', true);
   }
   function refresh() {
-    const total = getState().words.filter(word => word.active && matchesSource(word, $('listen-source').value)).length;
+    const total = getState().words.filter(word => word.active && matchesSource(word, getState().source)).length;
     $('listen-start').max = $('listen-end').max = String(Math.max(1, total));
     $('listen-range-help').textContent = total ? `この登録元のNo.1〜${total}。終了が空欄なら最後まで読み上げます。` : 'この登録元に単語はありません。';
   }
   $('listening-form').addEventListener('submit', event => {
     event.preventDefault();
     try {
-      const deck = createListeningDeck(getState(), { source: $('listen-source').value, mode: $('listen-mode').value,
+      const deck = createListeningDeck(getState(), { source: getState().source, mode: $('listen-mode').value,
         start: $('listen-start').value, end: $('listen-end').value });
       player.start(deck, { rate: Number($('listen-rate').value), translationDelay: Number($('listen-translation-delay').value),
         wordDelay: Number($('listen-word-delay').value), loop: $('listen-loop').checked,
@@ -61,7 +61,6 @@ export function createListeningUI({ getState }) {
   $('listening-form').addEventListener('change', event => {
     if (event.target.id === 'listen-awake') { void wake(); return; }
     const active = ['playing', 'paused'].includes(player.status); player.stop();
-    if (event.target.id === 'listen-source') { $('listen-start').value = '1'; $('listen-end').value = ''; }
     refresh(); if (active) show('設定を変更しました。「この範囲を再生」で再生し直せます。');
   });
   $('listen-pause').onclick = () => player.status === 'paused' ? player.resume() : player.pause();
@@ -77,5 +76,5 @@ export function createListeningUI({ getState }) {
   window.addEventListener('pagehide', () => player.stop());
   window.speechSynthesis?.addEventListener?.('voiceschanged', refreshVoices);
   render(player.snapshot()); refresh(); refreshVoices();
-  return { refresh };
+  return { refresh, stop: () => player.stop() };
 }

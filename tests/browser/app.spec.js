@@ -68,10 +68,11 @@ test('today-only vocabulary tracks new syncs in Japan time without treating edit
     { id: 'today-a', word: 'today-a', meaning: '今日A', sources: 'reading' }, { id: 'today-b', word: 'today-b', meaning: '今日B', sources: 'reading' }];
   await setupSync(page, feed);
   await page.getByRole('button', { name: '学習する', exact: true }).click();
+  await page.locator('[data-book="reading"]').click();
   await page.locator('#mode').selectOption({ label: '今日追加した単語のみ' });
-  await expect(page.locator('#front')).toHaveText('today-a'); await expect(page.locator('#progress')).toContainText('No.309 · 01 / 2');
+  await expect(page.locator('#front')).toHaveText('today-a'); await expect(page.locator('#progress')).toContainText('No.1 · 01 / 2');
   expect((await saved(page)).records).toEqual(before.records);
-  await page.locator('#start-number').fill('309'); await page.locator('#end-number').fill('310');
+  await page.locator('#start-number').fill('1'); await page.locator('#end-number').fill('2');
   await page.evaluate(() => { Math.random = () => 0; }); await page.locator('#order').selectOption('random');
   await expect(page.locator('#front')).toHaveText('today-b');
   await page.locator('#card').click(); await page.locator('#correct').click(); await expect(page.locator('#front')).toHaveText('today-a');
@@ -80,7 +81,8 @@ test('today-only vocabulary tracks new syncs in Japan time without treating edit
   const date = afterStudy.words.find(w => w.id === 'today-a').added_at;
   await settings(page); await page.locator('#sync-now').click(); await expect(page.locator('#sync-now')).toBeEnabled();
   expect((await saved(page)).words.find(w => w.id === 'today-a').added_at).toBe(date);
-  await page.reload(); await expect(page.locator('#word-count')).toHaveText('310');
+  await page.reload(); await expect(page.locator('#word-count')).toHaveText('308');
+  await page.locator('[data-book="reading"]').click();
   await page.getByRole('button', { name: '学習する', exact: true }).click(); await page.locator('#mode').selectOption('today');
   await expect(page.locator('#progress')).toContainText('01 / 2');
   await page.clock.setFixedTime(new Date('2026-11-23T15:05:00Z'));
@@ -95,8 +97,8 @@ test('previously added undated words can be explicitly assigned to today by rang
   await page.clock.setFixedTime(new Date('2026-11-22T15:10:00Z')); await open(page);
   await page.evaluate(async key => {
     const C = await import('./core.js'); let s = JSON.parse(localStorage.getItem(key));
-    const extra = C.validateWords([{ id: 'undated', word: 'undated', meaning: '追加日不明' },
-      { id: 'past-date', word: 'past-date', meaning: '以前の追加', added_at: '2026-11-21' }]);
+    const extra = C.validateWords([{ id: 'undated', sources: 'ex', word: 'undated', meaning: '追加日不明' },
+      { id: 'past-date', sources: 'ex', word: 'past-date', meaning: '以前の追加', added_at: '2026-11-21' }]);
     s.words.push(...extra); s = C.recordAnswer(s, 'undated', false); localStorage.setItem(key, JSON.stringify(s));
   }, key);
   await page.reload(); await expect(page.locator('#word-count')).toHaveText('310'); const before = await saved(page);
@@ -159,12 +161,12 @@ test('unlearned vocabulary combines reading source, stable number range and rand
       { id: 'fresh-reading-two', word: 'fresh-reading-two', meaning: '二', sources: 'reading' },
       { id: 'hidden-reading', word: 'hidden-reading', meaning: '非表示', sources: 'reading' }]).state;
     state.words.find(w => w.id === 'hidden-reading').active = false;
-    state = C.recordAnswer(state, state.words[0].id, true); localStorage.setItem(key, JSON.stringify(state));
+    state = C.recordAnswer(state, state.words[0].id, true, undefined, 'reading'); localStorage.setItem(key, JSON.stringify(state));
   }, key);
-  await page.reload(); await expect(page.locator('#word-count')).toHaveText('310');
-  const before = (await saved(page)).records[0];
+  await page.reload(); await expect(page.locator('#word-count')).toHaveText('308');
+  const before = (await saved(page)).readingRecords[0];
   await page.evaluate(() => { Math.random = () => 0; });
-  await page.locator('#source-filter').selectOption('reading'); await page.locator('#end-number').fill('3');
+  await page.locator('[data-book="reading"]').click(); await page.locator('#end-number').fill('3');
   await page.locator('#mode').selectOption('unlearned'); await page.locator('#order').selectOption('random');
   await expect(page.locator('#front')).toHaveText('fresh-reading-two'); await expect(page.locator('#progress')).toContainText('No.3 · 01 / 2');
   await page.locator('#skip').click(); await expect(page.locator('#front')).toHaveText('fresh-reading-one');
@@ -173,7 +175,7 @@ test('unlearned vocabulary combines reading source, stable number range and rand
   await expect(page.locator('#session-done')).toBeVisible();
   await page.locator('#order').selectOption('number'); await expect(page.locator('#front')).toHaveText('fresh-reading-two');
   await expect(page.locator('#progress')).toContainText('No.3 · 01 / 1');
-  expect((await saved(page)).records[0]).toEqual(before);
+  expect((await saved(page)).readingRecords[0]).toEqual(before);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 
@@ -229,7 +231,7 @@ test('random range uses EX or reading numbers independently and preserves missed
   }, key);
   await page.reload();
   await page.evaluate(() => { Math.random = () => 0; });
-  await page.locator('#source-filter').selectOption('reading');
+  await page.locator('[data-book="reading"]').click();
   await page.locator('#start-number').fill('1');
   await page.locator('#end-number').fill('2');
   await page.locator('#order').selectOption('random');
@@ -247,7 +249,7 @@ test('random range uses EX or reading numbers independently and preserves missed
   await page.locator('#mode').selectOption('all');
   await expect(page.locator('#order')).toBeEnabled();
   await expect(page.locator('#order')).toHaveValue('random');
-  expect((await saved(page)).records.find(record=>record.wordId==='reading-two').wrongCount).toBe(1);
+  expect((await saved(page)).readingRecords.find(record=>record.wordId==='reading-two').wrongCount).toBe(1);
 });
 
 test('history can be sorted by number, cumulative mistakes, and mistake rate', async ({ page }) => {
@@ -261,6 +263,8 @@ test('history can be sorted by number, cumulative mistakes, and mistake rate', a
     localStorage.setItem(key, JSON.stringify(state));
   }, key);
   await page.reload();
+  await page.locator("#order").selectOption("wrong-rate");
+  await expect(page.locator("#front")).toHaveText("custody");
   await page.getByRole('button', { name: '単語と記録', exact: true }).click();
   const firstId = () => page.locator('#history-rows tr').first().getAttribute('data-word-id');
 
@@ -274,7 +278,7 @@ test('history can be sorted by number, cumulative mistakes, and mistake rate', a
 });
 test('live feed additions are idempotent and translation correction retains counters', async ({ page }) => {
   await open(page); await page.locator('#card').click(); await page.locator('#wrong').click();
-  const feed = [{ id: 'clumsy', word: 'clumsy', meaning: '不器用な【更新】' }, { id: 'new-word', word: 'new word', meaning: '新しい単語' }];
+  const feed = [{ id: 'clumsy', word: 'clumsy', meaning: '不器用な【更新】' }, { id: 'new-word', sources: 'ex', word: 'new word', meaning: '新しい単語' }];
   await setupSync(page, feed);
   await expect(page.locator('#word-count')).toHaveText('309');
   await page.locator('#sync-now').click();
@@ -286,7 +290,7 @@ test('live feed additions are idempotent and translation correction retains coun
 });
 test('failure, malformed feed, reconnection and foreground auto-sync preserve existing history', async ({ page }) => {
   await open(page); await page.locator('#card').click(); await page.locator('#wrong').click();
-  await setupSync(page, [{ id: 'added-1', word: 'added one', meaning: '追加1' }]);
+  await setupSync(page, [{ id: 'added-1', sources: 'ex', word: 'added one', meaning: '追加1' }]);
   const lastSync = (await saved(page)).settings.lastSyncAt;
   await page.unroute(url);
   await page.route(url, route => route.fulfill({ status: 503, body: 'Unavailable', headers: { 'Access-Control-Allow-Origin': '*' } }));
@@ -298,11 +302,11 @@ test('failure, malformed feed, reconnection and foreground auto-sync preserve ex
   await page.locator('#sync-now').click(); await expect(page.locator('#sync-status')).toContainText('公開データ');
   expect((await saved(page)).records[0].wrongCount).toBe(1);
   await page.unroute(url);
-  await page.route(url, route => route.fulfill({ contentType: 'text/csv', headers: { 'Access-Control-Allow-Origin': '*' }, body: 'id,word,meaning\nadded-2,added two,追加2\n' }));
+  await page.route(url, route => route.fulfill({ contentType: 'text/csv', headers: { 'Access-Control-Allow-Origin': '*' }, body: 'id,word,meaning,sources\nadded-2,added two,追加2,ex\n' }));
   await page.evaluate(() => window.dispatchEvent(new Event('online')));
   await expect(page.locator('#word-count')).toHaveText('310');
   await page.unroute(url);
-  await page.route(url, route => route.fulfill({ contentType: 'application/json', body: JSON.stringify([{ id: 'added-3', word: 'added three', meaning: '追加3' }]) }));
+  await page.route(url, route => route.fulfill({ contentType: 'application/json', body: JSON.stringify([{ id: 'added-3', sources: 'ex', word: 'added three', meaning: '追加3' }]) }));
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
   await expect(page.locator('#word-count')).toHaveText('311');
   await page.reload(); await expect(page.locator('#word-count')).toHaveText('311');
@@ -325,7 +329,7 @@ test('same-origin legacy migration and cross-origin JSON import, repeat restore,
   const stream = await download.createReadStream(); const chunks = [];
   for await (const chunk of stream) chunks.push(chunk);
   const backup = JSON.parse(Buffer.concat(chunks).toString());
-  expect(backup.schemaVersion).toBe(2); expect(backup.words.length).toBe(308);
+  expect(backup.schemaVersion).toBe(3); expect(backup.words.length).toBe(308);
   expect(backup.records[0].wrongCount).toBe(8);
   await page.locator('#restore').setInputFiles({ name: 'broken.json', mimeType: 'application/json', buffer: Buffer.from('{bad') });
   await expect(page.locator('#notice')).toContainText('取り込めませんでした');
@@ -351,7 +355,7 @@ test('real service worker supports offline cold start, grading and fresh-context
     await navigator.serviceWorker.ready;
     if (!navigator.serviceWorker.controller) await new Promise(resolve => navigator.serviceWorker.addEventListener('controllerchange', resolve, { once: true }));
   });
-  await setupSync(page, [{ id: 'offline-added', word: 'offline added', meaning: '同期済みの単語' }]);
+  await setupSync(page, [{ id: 'offline-added', sources: 'ex', word: 'offline added', meaning: '同期済みの単語' }]);
   await context.setOffline(true);
   await page.reload(); await expect(page.locator('#word-count')).toHaveText('309');
   await expect(page.locator('#connection')).toHaveText('オフライン');
@@ -471,9 +475,9 @@ test('application update replaces offline assets while preserving history and un
 test('EX/reading selectors share a card and preserve cumulative mistakes on reload', async ({page}) => {
   await open(page);
   await expect(page.locator('#card-source')).toHaveText('準1級EX');
-  await page.locator('#source-filter').selectOption('reading');
+  await page.locator('[data-book="reading"]').click();
   await expect(page.locator('#front')).toHaveText('対象の単語はありません');
-  await page.locator('#source-filter').selectOption('ex');
+  await page.locator('[data-book="ex"]').click();
   await expect(page.locator('#front')).toHaveText('clumsy');
   await page.locator('#card').click(); await page.locator('#wrong').click();
   await expect(page.locator('#wrong-count')).toHaveText('1');
@@ -485,19 +489,19 @@ test('EX/reading selectors share a card and preserve cumulative mistakes on relo
     localStorage.setItem(key, JSON.stringify(state));
   }, key);
   await page.reload();
-  await expect(page.locator('#word-count')).toHaveText('309');
-  await page.locator('#source-filter').selectOption('reading');
+  await expect(page.locator('#word-count')).toHaveText('308');
+  await page.locator('[data-book="reading"]').click();
   await expect(page.locator('#progress')).toContainText('01 / 2');
   await expect(page.locator('#card-source')).toHaveText('準1級EX・長文');
-  await expect(page.locator('#card-wrong')).toContainText('1 回');
+  await expect(page.locator('#card-wrong')).toContainText('0 回');
   await page.locator('#skip').click();
   await expect(page.locator('#front')).toHaveText('from-reading');
   await expect(page.locator('#card-source')).toHaveText('長文');
   await page.getByRole('button', {name:'単語と記録',exact:true}).click();
-  await page.locator('#history-source').selectOption('reading');
+  await page.locator('[data-book="reading"]').click();
   await expect(page.locator('#history-rows tr')).toHaveCount(2);
   await expect(page.locator('#history-rows tr').first()).toContainText('準1級EX・長文');
-  await page.locator('#history-source').selectOption('ex');
+  await page.locator('[data-book="ex"]').click();
   await expect(page.locator('#history-rows tr')).toHaveCount(308);
   await expect(page.locator('#history-rows tr').first()).toContainText('1');
   expect((await saved(page)).records.find(r => r.wordId==='clumsy')).toMatchObject({wrongCount:1,correctCount:0});
@@ -527,4 +531,52 @@ test('only mistakes from the current test are retried until correct without mixi
   expect(result.records.find(record => record.wordId === 'clumsy')).toMatchObject({wrongCount:2, correctCount:1});
   await page.locator('#again').click();
   await expect(page.locator('#retry-mistakes')).toBeHidden();
+});
+
+test('simultaneous tabs isolate double taps, retry sets and offline records', async ({ page, context }) => {
+  await open(page);
+  await expect(page.locator('#offline-status')).toContainText('準備ができました');
+  await page.evaluate(key => {
+    const state = JSON.parse(localStorage.getItem(key));
+    state.words[0].sources = 'ex|reading';
+    state.words.push({ id: 'unknown', word: 'unknown', meaning: '不明', sources: '', active: true });
+    localStorage.setItem(key, JSON.stringify(state));
+  }, key);
+  await page.reload();
+  const other = await context.newPage();
+  await open(other);
+  await other.locator('[data-book="reading"]').click();
+  await page.locator('#end-number').fill('1');
+  await page.locator('#restart').click();
+  await Promise.all([page, other].map(async (p, i) => {
+    await p.locator('#card').click();
+    await p.evaluate(id => {
+      document.getElementById(id).click();
+      document.getElementById(id).click();
+    }, i ? 'correct' : 'wrong');
+    await expect(p.locator('#session-done')).toBeVisible();
+  }));
+  const result = await saved(page);
+  expect(result.records).toHaveLength(1);
+  expect(result.readingRecords).toHaveLength(1);
+  expect(result.records[0]).toMatchObject({ wordId: 'clumsy', wrongCount: 1, correctCount: 0 });
+  expect(result.readingRecords[0]).toMatchObject({ wordId: 'clumsy', wrongCount: 0, correctCount: 1 });
+  await expect(page.locator('#retry-mistakes')).toBeVisible();
+  await page.locator('[data-book="reading"]').click();
+  await expect(page.locator('#retry-mistakes')).toBeHidden();
+  await expect(page.locator('#accuracy')).toHaveText('100.0');
+  await expect(page.locator('#end-number')).toHaveValue('');
+  await page.locator('[data-book="ex"]').click();
+  await expect(page.locator('#end-number')).toHaveValue('1');
+  await page.locator('#retry-mistakes').click();
+  await expect(page.locator('#front')).toHaveText('clumsy');
+  await settings(page);
+  await page.locator('#unknown-count').click();
+  await expect(page.locator('#unknown-list')).toContainText('unknown');
+  await context.setOffline(true);
+  await page.reload();
+  await expect(page.locator('#wrong-count')).toHaveText('1');
+  await page.locator('[data-book="reading"]').click();
+  await expect(page.locator('#wrong-count')).toHaveText('0');
+  expect(await saved(page)).toEqual(result);
 });
