@@ -1,4 +1,4 @@
-import { bookProgress, setPinned, studyView, STATE_KEY, initializeState, validateState, recordAnswer, emptyRecord, isUnlearned, isAddedToday, markAddedToday, parseFeed, upsertWords, restoreBackup, approveDeactivations, validateFeedUrl, matchesSource, shuffleDeck } from './core.js';
+import { isBundled, bookProgress, setPinned, studyView, STATE_KEY, initializeState, validateState, recordAnswer, emptyRecord, isUnlearned, isAddedToday, markAddedToday, parseFeed, upsertWords, restoreBackup, approveDeactivations, validateFeedUrl, matchesSource, shuffleDeck } from './core.js';
 import { createReviewUI } from './review-ui.js';
 import { createListeningUI } from './listening-ui.js';
 
@@ -57,9 +57,9 @@ function chooseBook(next) {
     context: $('session-context').textContent, hidden: $('session-context').hidden });
   book = next; historyPage = 0;
   for (const option of document.querySelectorAll('#mode [value="today"], #listen-mode [value="today"]')) {
-    option.hidden = option.disabled = book === 'phave';
+    option.hidden = option.disabled = isBundled(book);
   }
-  $('search').placeholder = book === 'phave' ? '句動詞・意味・例文を検索' : '例：clumsy、不器用';
+  $('search').placeholder = isBundled(book) ? `${sourceLabel(book)}・意味・例文を検索` : '例：clumsy、不器用';
   setMaster(master);
   document.querySelectorAll('[data-book]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.book === book)));
   preferences.get(book).forEach((value, i) => { $(controls[i]).value = value; });
@@ -78,7 +78,7 @@ function chooseBook(next) {
 const formatDate = date => date ? new Date(date).toLocaleString('ja-JP') : '未同期';
 const recordFor = id => recordIndex.get(id) || emptyRecord(id);
 const currentWord = () => state.words.find(word => word.id === deck[index]?.id && word.active);
-const sourceLabel = word => ({ex:'準1級EX',reading:'長文',phave:'句動詞'})[word] || '未分類';
+const sourceLabel = word => ({ex:'準1級EX',reading:'長文',phave:'句動詞',idioms:'英熟語'})[word] || '未分類';
 const sourceText = word => (word.sources || '').split('|').filter(Boolean).map(sourceLabel).join('・') || '未分類';
 function notice(message, error = false) {
   $('notice').textContent = message; $('notice').hidden = !message;
@@ -496,10 +496,10 @@ function bindEvents() {
         const old = master[key].find(row => row.wordId === record.wordId) || emptyRecord(record.wordId);
         return record.correctCount > old.correctCount || record.wrongCount > old.wrongCount;
       })).length;
-      const phraseChanges = (preview.phave?.records || []).filter(row => {
-        const old = master.phave?.records.find(item => item.wordId === row.wordId) || emptyRecord(row.wordId);
+      const phraseChanges = ['phave', 'idioms'].flatMap(source => (preview[source]?.records || []).filter(row => {
+        const old = master[source]?.records.find(item => item.wordId === row.wordId) || emptyRecord(row.wordId);
         return row.correctCount > old.correctCount || row.wrongCount > old.wrongCount;
-      }).length;
+      })).length;
       if (!confirm(`「${file.name}」を取り込みます。\n増加する記録（旧共通含む）：${increased + phraseChanges} 件\n追加される単語：${preview.words.length - master.words.length} 語\n現在の正答・誤答回数は減りません。続けますか？`)) return;
       await transact(latest => restoreBackup(latest, data));
       sessions.clear(); listeningUI.stop(); start(); notice('バックアップを取り込みました。現在とバックアップの大きい回数をそれぞれ保持しました。');
@@ -592,6 +592,7 @@ async function boot() {
     setMaster(navigator.locks ? await navigator.locks.request(STATE_KEY, initialize) : initialize());
     preferences.set('reading', values());
     preferences.set('phave', values());
+    preferences.set('idioms', values());
     document.querySelectorAll('[data-book]').forEach(button => button.onclick = () => chooseBook(button.dataset.book));
     $('feed-url').value = state.settings.feedUrl;
     reviewUI = createReviewUI({ getState: () => state, startSession: startTargetedSession });

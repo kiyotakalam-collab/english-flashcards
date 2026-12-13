@@ -130,3 +130,25 @@ test('PHaVE pairs retain CSV order and track answers independently of shared voc
   assert.throws(()=>setPinned(graded,'phave','hold out',true));
   assert.throws(()=>recordAnswer(graded,firstId,true,later,'ex'));
 });
+
+test('PHRASE keeps 447 unique entries after PHaVE exclusion, with separate progress', () => {
+  const base = splitHistory(old);
+  const verbs = studyView(base, 'phave'), idioms = studyView(base, 'idioms');
+  const normalize = w => w.word.trim().toLowerCase().replace(/\s+/g,' ');
+  assert.equal(new Set([...verbs.words, ...idioms.words].map(normalize)).size, 597);
+  assert.equal(idioms.ids.size, 447);
+  assert.equal(idioms.slots.length, 447);
+  assert.equal(idioms.slots[0].word, 'used to');
+  assert.equal(idioms.slots.at(-1).word, 'get to');
+  assert.ok(idioms.words.every(w => w.meaning && w.examples.length === 1 && w.examples[0].every(Boolean)));
+  const learned = recordAnswer(base, verbs.words[0].id, true, first, 'phave');
+  const id = idioms.words[0].id;
+  const next = recordAnswer(setPinned(learned, 'idioms', id, true), id, false, later, 'idioms');
+  assert.deepEqual(next.phave, learned.phave);
+  assert.deepEqual(next.records, learned.records);
+  assert.deepEqual(next.readingRecords, learned.readingRecords);
+  assert.throws(() => recordAnswer(next,id,true,later,'phave'));
+  assert.equal(createListeningDeck(studyView(next,'idioms'),{source:'idioms',mode:'missed'})[0].word,'used to');
+  assert.deepEqual(restoreBackup(restoreBackup(base,next),next),next);
+  assert.deepEqual(restoreBackup(next,learned),next);
+});

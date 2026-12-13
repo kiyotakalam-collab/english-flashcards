@@ -96,3 +96,36 @@ test('PHaVE shows English before translations, searchable pairs and offline prog
   await expect(page.locator('#card-pin')).toHaveAttribute('aria-pressed','true');
   await expect(page.locator('#examples [lang=en]')).toHaveCount(3);
 });
+
+test('英熟語 has its own examples, pins, review and offline progress', async ({ page,context }) => {
+  await page.setViewportSize({width:360,height:800});
+  await page.goto('./');
+  await expect(page.locator('#front')).toHaveText('vulnerable');
+  await page.locator('[data-book=idioms]').click();
+  await expect(page.locator('#word-count')).toHaveText('447');
+  await expect(page.locator('#front')).toHaveText('used to');
+  await expect(page.locator('#examples')).toContainText('I used to play soccer');
+  await expect(page.locator('#examples [lang=ja]')).toHaveCount(0);
+  await page.locator('#card-pin').click();
+  await expect(page.locator('#card-pin')).toHaveAttribute('aria-pressed','true');
+  await page.locator('#card').click();
+  await expect(page.locator('#examples')).toContainText('毎週末サッカー');
+  await page.locator('#wrong').click();
+  await expect(page.locator('#front')).toHaveText('a bit of');
+  await page.locator('[data-panel=review]').click();
+  await expect(page.locator('[data-source=idioms] [data-bucket=weak] .bucket-count')).toHaveText('1');
+  await page.locator('[data-book=phave]').click();
+  await expect(page.locator('#wrong-count')).toHaveText('0');
+  await expect(page.locator('#word-count')).toHaveText('150');
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+  await expect(page.locator('#offline-status')).toContainText('準備ができました');
+  await context.setOffline(true);
+  await page.reload();
+  await expect(page.locator('#front')).toHaveText('vulnerable');
+  await page.locator('[data-book=idioms]').click();
+  await expect(page.locator('#wrong-count')).toHaveText('1');
+  await expect(page.locator('#card-pin')).toHaveAttribute('aria-pressed','true');
+  await page.locator('#start-number').fill('447');
+  await page.locator('#restart').click();
+  await expect(page.locator('#front')).toHaveText('get to');
+});
