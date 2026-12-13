@@ -1,3 +1,6 @@
+import { phrases } from './phave.js';
+
+const phraseIds = new Set(phrases.map(word => word.id));
 import { normalizeSchedule, scheduleAnswer, tokyoDateKey } from './repetition.js';
 
 export const STATE_KEY = 'ex_flashcards_pwa_v2';
@@ -34,6 +37,7 @@ export function mergeSources(...values) {
   return normalizeSources(values.flatMap(value => normalizeSources(value).split('|')).filter(Boolean));
 }
 export function matchesSource(word, source) {
+  if (source === 'phave' || word.sources === 'phave') return source === word.sources || source === 'all';
   return source === 'all' || (SOURCE_ORDER.includes(source) && normalizeSources(word.sources).split('|').includes(source));
 }
 const required = (value, name) => {
@@ -178,20 +182,28 @@ export function createState(initialWords) {
 export function validateState(data) {
   if (![2, 3].includes(data?.schemaVersion) || !Array.isArray(data.records) || !data.settings || typeof data.settings.feedUrl !== 'string') throw new Error('対応していないバックアップ形式です。');
   const words = validateWords(data.words), ids = new Set(words.map(word => word.id));
-  function checked(rows) {
+  function checked(rows, allowed = ids) {
     if (!Array.isArray(rows)) throw new Error('学習記録がありません。');
     const records = rows.map(validateRecord);
-    if (new Set(records.map(row => row.wordId)).size !== records.length || records.some(row => !ids.has(row.wordId))) throw new Error('学習記録のidが不正です。');
+    if (new Set(records.map(row => row.wordId)).size !== records.length || records.some(row => !allowed.has(row.wordId))) throw new Error('学習記録のidが不正です。');
     return records;
   }
   if (data.pins !== undefined && !SOURCE_ORDER.every(source =>
     Array.isArray(data.pins?.[source]) && data.pins[source].every(id => ids.has(id)))) {
     throw Error('付箋のデータが不正です。');
   }
+  // PHaVE content stays bundled. Only progress and pins belong in local backups.
+  let phave;
+  if (data.phave !== undefined) {
+    if (!Array.isArray(data.phave?.pins) || !data.phave.pins.every(id => phraseIds.has(id))) {
+      throw Error('句動詞の付箋データが不正です。');
+    }
+    phave = { records: checked(data.phave.records, phraseIds), pins: [...new Set(data.phave.pins)] };
+  }
   const split = data.schemaVersion === 3 ? {
     readingRecords: checked(data.readingRecords), commonRecords: checked(data.commonRecords)
   } : {};
-  return { ...clone(data), words, records: checked(data.records), ...split, settings: {
+  return { ...clone(data), words, records: checked(data.records), ...split, ...(phave ? { phave } : {}), settings: {
     feedUrl: data.settings.feedUrl,
     lastSyncAt: data.settings.lastSyncAt || null, lastSyncError: String(data.settings.lastSyncError || ''),
     lastAdded: Number(data.settings.lastAdded) || 0,
@@ -219,7 +231,20 @@ export function bookOrder(words, source) {
   return numbered.sort((a, b) => a.n - b.n).map(entry => entry.word).concat(extras);
 }
 
+export function bookProgress(state, source) {
+  if (source === 'phave') return state.phave || { records: [], pins: [] };
+  return { records: source === 'reading' ? state.readingRecords : state.records, pins: state.pins?.[source] };
+}
+
 export function setPinned(state, source, id, enabled) {
+  if (source === 'phave') {
+    if (!phraseIds.has(id)) throw Error('句動詞が見つかりません。');
+    const progress = bookProgress(state, source);
+    const pins = new Set(progress.pins);
+    if (enabled) pins.add(id);
+    else pins.delete(id);
+    return { ...state, phave: { ...progress, pins: [...pins] } };
+  }
   if (!SOURCE_ORDER.includes(source) || !state.words.some(word => word.id === id && matchesSource(word, source))) {
     throw Error('この単語は現在の単語帳にありません。');
   }
@@ -231,27 +256,31 @@ export function setPinned(state, source, id, enabled) {
 }
 
 export function studyView(state, source) {
-  const words = state.words.filter(word => matchesSource(word, source));
+  const words = source === 'phave' ? phrases : state.words.filter(word => matchesSource(word, source));
   const ids = new Set(words.map(word => word.id));
-  const records = source === 'reading' ? state.readingRecords : state.records;
+  const { records, pins } = bookProgress(state, source);
   const slots = bookOrder(words.filter(word => word.active), source);
   const numbers = new Map();
   slots.forEach((word, i) => {
     if (!numbers.has(word.id)) numbers.set(word.id, []);
     numbers.get(word.id).push(i + 1);
   });
-  return { source, words, slots, numbers, ids, pins: new Set(state.pins?.[source]), records: records.filter(row => ids.has(row.wordId)), settings: state.settings };
+  return { source, words, slots, numbers, ids, pins: new Set(pins), records: records.filter(row => ids.has(row.wordId)), settings: state.settings };
 }
 
 export function recordAnswer(state, id, correct, now = new Date().toISOString(), source = 'ex') {
-  if (!state.words.some(word => word.id === id && word.active &&
-      (state.schemaVersion === 2 || (SOURCE_ORDER.includes(source) && matchesSource(word, source))))) throw new Error('この単語は現在の学習対象ではありません。');
+  const eligible = source === 'phave' ? phraseIds.has(id) : state.words.some(word => word.id === id && word.active &&
+      (state.schemaVersion === 2 || (SOURCE_ORDER.includes(source) && matchesSource(word, source))));
+  if (!eligible) throw new Error('この単語は現在の学習対象ではありません。');
   // Legacy v2 callers can still edit their returned backup in place.
   if (state.schemaVersion === 2) state = clone(state);
   // Share immutable vocabulary and unaffected rows. Only this answer changes.
   const key = source === 'reading' ? 'readingRecords' : 'records';
-  const rows = state[key].slice();
-  const next = { ...state, [key]: rows };
+  const progress = bookProgress(state, source);
+  const rows = progress.records.slice();
+  const next = source === 'phave'
+    ? { ...state, phave: { ...progress, records: rows } }
+    : { ...state, [key]: rows };
   const position = rows.findIndex(row => row.wordId === id);
   const record = position < 0 ? emptyRecord(id) : { ...rows[position] };
   rows[position < 0 ? rows.length : position] = record;
@@ -362,6 +391,11 @@ export function restoreBackup(state, data) {
       }
     }
     validateWords(next.words);
+    if (backup.phave) {
+      next.phave ??= { records: [], pins: [] };
+      next.phave.pins = [...new Set([...next.phave.pins, ...backup.phave.pins])];
+      for (const row of backup.phave.records) mergeRecord(next.phave, row);
+    }
     if (backup.pins) {
       next.pins ??= { ex: [], reading: [] };
       for (const source of SOURCE_ORDER) {

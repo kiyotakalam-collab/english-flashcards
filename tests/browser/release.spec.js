@@ -5,7 +5,7 @@ test.use({ baseURL: 'http://127.0.0.1:4174/english-flashcards/' });
 const key = 'ex_flashcards_pwa_v2';
 const saved = page => page.evaluate(key => JSON.parse(localStorage.getItem(key)), key);
 
-test('public release starts with only EX and works offline from an old portal shortcut', async ({page,context,request}) => {
+test('public release starts on EX and works offline from an old portal shortcut', async ({page,context,request}) => {
   await page.goto('portal.html');
   await expect(page.locator('#front')).toHaveText('vulnerable');
   const before = await saved(page);
@@ -59,4 +59,40 @@ test('existing 308-word device receives EX once with local corrections, dates an
   expect(first.pins).toEqual(state.pins);
   await page.reload(); await expect(page.locator('#wrong-count')).toHaveText('7');
   expect(await saved(page)).toEqual(first);
+});
+
+test('PHaVE shows English before translations, searchable pairs and offline progress', async ({page,context}) => {
+  await page.setViewportSize({width:360,height:800});
+  await page.goto('./');
+  await expect(page.locator('#front')).toHaveText('vulnerable');
+  await page.locator('[data-book=phave]').click();
+  await expect(page.locator('#word-count')).toHaveText('150');
+  await expect(page.locator('#front')).toHaveText('hold out');
+  await expect(page.locator('#examples [lang=en]')).toHaveCount(3);
+  await expect(page.locator('#examples [lang=ja]')).toHaveCount(0);
+  await page.locator('#card-pin').click();
+  await expect(page.locator('#card-pin')).toHaveAttribute('aria-pressed','true');
+  await page.locator('#card').click();
+  await expect(page.locator('#examples [lang=ja]')).toHaveCount(3);
+  await expect(page.locator('#examples')).toContainText('彼女は彼を助け起こす');
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+  await page.locator('#wrong').click();
+  await expect(page.locator('#front')).toHaveText('come off');
+  await page.locator('[data-panel=history]').click();
+  await page.locator('#search').fill('laptop');
+  await page.locator('tr[data-word-id="phave:240069"]').waitFor({state:'detached'});
+  await page.locator('#history-rows details').first().locator('summary').click();
+  await expect(page.locator('#history-rows details[open]')).toContainText('ラップトップ');
+  await page.locator('[data-panel=review]').click();
+  await expect(page.locator('[data-source=phave] [data-bucket=weak] .bucket-count')).toHaveText('1');
+  await page.locator('[data-book=ex]').click();
+  await expect(page.locator('#wrong-count')).toHaveText('0');
+  await expect(page.locator('#offline-status')).toContainText('準備ができました');
+  await context.setOffline(true);
+  await page.reload();
+  await expect(page.locator('#front')).toHaveText('vulnerable');
+  await page.locator('[data-book=phave]').click();
+  await expect(page.locator('#wrong-count')).toHaveText('1');
+  await expect(page.locator('#card-pin')).toHaveAttribute('aria-pressed','true');
+  await expect(page.locator('#examples [lang=en]')).toHaveCount(3);
 });

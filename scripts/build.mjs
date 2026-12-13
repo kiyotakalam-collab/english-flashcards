@@ -6,7 +6,7 @@ const legacy = process.argv.includes('--legacy-tests');
 const dir = legacy ? 'test-dist' : 'dist';
 const assets = ['index.html', 'portal.html', 'refresh.html', 'addition-dates.html', 'addition-dates.js',
   'addition-date-recovery.html', 'addition-date-recovery.js', 'styles.css', 'app.js', 'listening.js',
-  'listening-ui.js', 'listening.css', 'core.js', 'repetition.js', 'review-ui.js', 'initial_words.json',
+  'listening-ui.js', 'listening.css', 'core.js', 'phave.js', 'repetition.js', 'review-ui.js', 'initial_words.json',
   'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png'];
 const sources = new Map([['initial_words.json', 'ex_words.json']]);
 if (legacy) {

@@ -106,3 +106,27 @@ test('v3 grading keeps vocabulary and unaffected rows reusable without mutating 
   assert.notEqual(next.records[0], base.records[0]);
   assert.deepEqual(base, before);
 });
+
+test('PHaVE pairs retain CSV order and track answers independently of shared vocabulary', () => {
+  const base = splitHistory(createState([{id:'hold out',word:'hold out',meaning:'維持する',sources:'ex|reading'}]));
+  const view = studyView(base, 'phave');
+  assert.equal(view.words.length, 150);
+  assert.equal(view.ids.size, 150);
+  const pairs = view.words.flatMap(w => w.examples);
+  assert.equal(pairs.length, 152);
+  assert.ok(pairs.every(([en,ja]) => en.trim() && ja.trim()));
+  assert.equal(view.words.at(-1).word, 'pass on');
+  const firstId = view.words[0].id;
+  const pinned = setPinned(base, 'phave', firstId, true);
+  const graded = recordAnswer(pinned, firstId, false, first, 'phave');
+  assert.deepEqual(graded.words, base.words);
+  assert.deepEqual(graded.records, []);
+  assert.deepEqual(graded.readingRecords, []);
+  assert.equal(studyView(graded,'ex').pins.size,0);
+  assert.equal(createListeningDeck(studyView(graded,'phave'),{source:'phave',mode:'missed'})[0].word,'hold out');
+  const restored = restoreBackup(base, JSON.parse(JSON.stringify(graded)));
+  assert.deepEqual(restoreBackup(restored,graded),graded);
+  assert.deepEqual(upsertWords(restored,base.words).state.phave,graded.phave);
+  assert.throws(()=>setPinned(graded,'phave','hold out',true));
+  assert.throws(()=>recordAnswer(graded,firstId,true,later,'ex'));
+});

@@ -1,4 +1,4 @@
-import { setPinned, studyView, STATE_KEY, initializeState, validateState, recordAnswer, emptyRecord, isUnlearned, isAddedToday, markAddedToday, parseFeed, upsertWords, restoreBackup, approveDeactivations, validateFeedUrl, matchesSource, shuffleDeck } from './core.js';
+import { bookProgress, setPinned, studyView, STATE_KEY, initializeState, validateState, recordAnswer, emptyRecord, isUnlearned, isAddedToday, markAddedToday, parseFeed, upsertWords, restoreBackup, approveDeactivations, validateFeedUrl, matchesSource, shuffleDeck } from './core.js';
 import { createReviewUI } from './review-ui.js';
 import { createListeningUI } from './listening-ui.js';
 
@@ -20,9 +20,9 @@ const values = () => controls.map(id => $(id).value);
 function setMaster(next) {
   if (master?.words === next.words && state?.source === book) {
     // Grading and pins do not change book order or membership.
-    const rows = book === 'ex' ? next.records : next.readingRecords;
+    const { records: rows, pins } = bookProgress(next, book);
     state.records = rows.filter(row => state.ids.has(row.wordId));
-    state.pins = new Set(next.pins?.[book]);
+    state.pins = new Set(pins);
     state.settings = next.settings;
     master = next;
     recordIndex = new Map(state.records.map(row => [row.wordId, row]));
@@ -56,6 +56,10 @@ function chooseBook(next) {
   sessions.set(book, { deck, index, sessionMistakes, retryingMistakes, targetedSession,
     context: $('session-context').textContent, hidden: $('session-context').hidden });
   book = next; historyPage = 0;
+  for (const option of document.querySelectorAll('#mode [value="today"], #listen-mode [value="today"]')) {
+    option.hidden = option.disabled = book === 'phave';
+  }
+  $('search').placeholder = book === 'phave' ? '句動詞・意味・例文を検索' : '例：clumsy、不器用';
   setMaster(master);
   document.querySelectorAll('[data-book]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.book === book)));
   preferences.get(book).forEach((value, i) => { $(controls[i]).value = value; });
@@ -74,7 +78,7 @@ function chooseBook(next) {
 const formatDate = date => date ? new Date(date).toLocaleString('ja-JP') : '未同期';
 const recordFor = id => recordIndex.get(id) || emptyRecord(id);
 const currentWord = () => state.words.find(word => word.id === deck[index]?.id && word.active);
-const sourceLabel = word => ({ex:'準1級EX',reading:'長文'})[word] || '未分類';
+const sourceLabel = word => ({ex:'準1級EX',reading:'長文',phave:'句動詞'})[word] || '未分類';
 const sourceText = word => (word.sources || '').split('|').filter(Boolean).map(sourceLabel).join('・') || '未分類';
 function notice(message, error = false) {
   $('notice').textContent = message; $('notice').hidden = !message;
@@ -221,6 +225,22 @@ async function changePin(button, id) {
   } catch (error) { notice(error.message, true); }
   finally { button.disabled = false; }
 }
+function examplePairs(word, translated) {
+  const fragment = document.createDocumentFragment();
+  for (const [english, japanese] of word.examples) {
+    const pair = document.createElement('span');
+    const en = document.createElement('span');
+    en.lang = 'en'; en.textContent = english;
+    pair.append(en);
+    if (translated) {
+      const ja = document.createElement('span');
+      ja.lang = 'ja'; ja.textContent = japanese;
+      pair.append(ja);
+    }
+    fragment.append(pair);
+  }
+  return fragment;
+}
 function renderCard() {
   while (index < deck.length && !currentWord()) { index++; revealed = false; }
   const word = currentWord();
@@ -229,6 +249,11 @@ function renderCard() {
   if (word) showPin($('card-pin'), $('card'), word);
   else $('card').classList.remove('is-pinned');
   $('meaning').textContent = word?.meaning || '';
+  $('examples').hidden = !word?.examples;
+  $('examples').replaceChildren(...(word?.examples ? [examplePairs(word, revealed)] : []));
+  $('card').classList.toggle('phrase-card', !!word?.examples);
+  if (word?.examples) $('card').setAttribute('aria-describedby', revealed ? 'meaning examples' : 'examples');
+  else $('card').removeAttribute('aria-describedby');
   $('card-source').textContent = word ? sourceText(word) : '';
   $('meaning').hidden = !revealed || !word;
   $('progress').textContent = word ? `No.${deck[index].number ?? state.numbers.get(word.id)?.[0]} · ${String(index + 1).padStart(2, '0')} / ${deck.length} WORDS` : `全 ${deck.length} 語`;
@@ -254,7 +279,7 @@ function renderHistory() {
   const query = $('search').value.trim().toLowerCase();
   const numbers = new Map([...state.numbers].map(([id, list]) => [id, list[0]]));
   const positions = new Map(state.words.map((word, position) => [word.id, position]));
-  const words = state.words.filter(word => (!$('pinned-only').checked || state.pins.has(word.id)) && ($('show-inactive').checked || word.active) && `${word.word} ${word.meaning}`.toLowerCase().includes(query));
+  const words = state.words.filter(word => (!$('pinned-only').checked || state.pins.has(word.id)) && ($('show-inactive').checked || word.active) && `${word.word} ${word.meaning} ${word.examples?.flat().join(' ') || ''}`.toLowerCase().includes(query));
   const byNumber = (a, b) => (numbers.get(a.id) ?? Number.MAX_SAFE_INTEGER) - (numbers.get(b.id) ?? Number.MAX_SAFE_INTEGER) || positions.get(a.id) - positions.get(b.id);
   const byWrongCount = (a, b) => recordFor(b.id).wrongCount - recordFor(a.id).wrongCount || byNumber(a, b);
   const byWrongRate = (a, b) => compareWrongRate(recordFor(a.id), recordFor(b.id)) || byNumber(a, b);
@@ -276,6 +301,14 @@ function renderHistory() {
     cell.className = 'history-word';
     name.textContent = word.word; meaning.textContent = word.meaning;
     cell.append(name, meaning);
+    if (word.examples) {
+      const details = document.createElement('details'), label = document.createElement('summary');
+      label.textContent = `例文と訳（${word.examples.length}）`;
+      const body = document.createElement('div');
+      body.className = 'examples';
+      body.append(examplePairs(word, true));
+      details.append(label, body); cell.append(details);
+    }
     const source = document.createElement('span');
     source.className = 'source-tag'; source.textContent = sourceText(word);
     const pin = document.createElement('button');
@@ -463,7 +496,11 @@ function bindEvents() {
         const old = master[key].find(row => row.wordId === record.wordId) || emptyRecord(record.wordId);
         return record.correctCount > old.correctCount || record.wrongCount > old.wrongCount;
       })).length;
-      if (!confirm(`「${file.name}」を取り込みます。\n増加する記録（旧共通含む）：${increased} 件\n追加される単語：${preview.words.length - master.words.length} 語\n現在の正答・誤答回数は減りません。続けますか？`)) return;
+      const phraseChanges = (preview.phave?.records || []).filter(row => {
+        const old = master.phave?.records.find(item => item.wordId === row.wordId) || emptyRecord(row.wordId);
+        return row.correctCount > old.correctCount || row.wrongCount > old.wrongCount;
+      }).length;
+      if (!confirm(`「${file.name}」を取り込みます。\n増加する記録（旧共通含む）：${increased + phraseChanges} 件\n追加される単語：${preview.words.length - master.words.length} 語\n現在の正答・誤答回数は減りません。続けますか？`)) return;
       await transact(latest => restoreBackup(latest, data));
       sessions.clear(); listeningUI.stop(); start(); notice('バックアップを取り込みました。現在とバックアップの大きい回数をそれぞれ保持しました。');
     } catch (error) { notice(`取り込めませんでした：${error.message} 現在の履歴は変更していません。`, true); }
@@ -554,6 +591,7 @@ async function boot() {
     };
     setMaster(navigator.locks ? await navigator.locks.request(STATE_KEY, initialize) : initialize());
     preferences.set('reading', values());
+    preferences.set('phave', values());
     document.querySelectorAll('[data-book]').forEach(button => button.onclick = () => chooseBook(button.dataset.book));
     $('feed-url').value = state.settings.feedUrl;
     reviewUI = createReviewUI({ getState: () => state, startSession: startTargetedSession });
