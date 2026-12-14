@@ -44,8 +44,7 @@ export function createListeningUI({ getState }) {
   }
   function refresh() {
     const total = getState().slots.length;
-    $('listen-start').max = $('listen-end').max = String(Math.max(1, total));
-    $('listen-range-help').textContent = total ? `この登録元のNo.1〜${total}。終了が空欄なら最後まで読み上げます。` : 'この登録元に単語はありません。';
+    $('listen-range-help').textContent = total ? `No.1〜${total}を100語ずつ選べます。終了が空欄なら最後まで読み上げます。` : 'この登録元に単語はありません。';
   }
   $('listening-form').addEventListener('submit', event => {
     event.preventDefault();

@@ -60,7 +60,7 @@ test('starts from a chosen number and stops at the optional ending number', asyn
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 
-test('today-only vocabulary tracks new syncs in Japan time without treating edits as additions', async ({ page }) => {
+test('vocabulary tracks new syncs in Japan time without treating edits as additions', async ({ page }) => {
   await page.clock.setFixedTime(new Date('2026-11-22T15:05:00Z'));
   await open(page); await page.locator('#card').click(); await page.locator('#wrong').click();
   const before = await saved(page);
@@ -69,7 +69,7 @@ test('today-only vocabulary tracks new syncs in Japan time without treating edit
   await setupSync(page, feed);
   await page.getByRole('button', { name: '学習する', exact: true }).click();
   await page.locator('[data-book="reading"]').click();
-  await page.locator('#mode').selectOption({ label: '今日追加した単語のみ' });
+  await expect(page.locator('#mode option[value=today]')).toHaveCount(0);
   await expect(page.locator('#front')).toHaveText('today-a'); await expect(page.locator('#progress')).toContainText('No.1 · 01 / 2');
   expect((await saved(page)).records).toEqual(before.records);
   await page.locator('#start-number').fill('1'); await page.locator('#end-number').fill('2');
@@ -83,12 +83,12 @@ test('today-only vocabulary tracks new syncs in Japan time without treating edit
   expect((await saved(page)).words.find(w => w.id === 'today-a').added_at).toBe(date);
   await page.reload(); await expect(page.locator('#word-count')).toHaveText('308');
   await page.locator('[data-book="reading"]').click();
-  await page.getByRole('button', { name: '学習する', exact: true }).click(); await page.locator('#mode').selectOption('today');
+  await page.getByRole('button', { name: '学習する', exact: true }).click()
   await expect(page.locator('#progress')).toContainText('01 / 2');
   await page.clock.setFixedTime(new Date('2026-11-23T15:05:00Z'));
   await settings(page); await page.locator('#sync-now').click(); await expect(page.locator('#sync-now')).toBeEnabled();
   await page.getByRole('button', { name: '学習する', exact: true }).click(); await page.locator('#restart').click();
-  await expect(page.locator('#front')).toHaveText('対象の単語はありません');
+  await expect(page.locator('#progress')).toContainText('01 / 2');
   expect((await saved(page)).words.find(w => w.id === 'today-a').added_at).toBe(date);
 });
 
@@ -102,19 +102,20 @@ test('previously added undated words can be explicitly assigned to today by rang
     s.words.push(...extra); s = C.recordAnswer(s, 'undated', false); localStorage.setItem(key, JSON.stringify(s));
   }, key);
   await page.reload(); await expect(page.locator('#word-count')).toHaveText('310'); const before = await saved(page);
-  await page.locator('#mode').selectOption('today'); await expect(page.locator('#front')).toHaveText('対象の単語はありません');
-  await page.locator('#today-date-tools summary').click(); await page.locator('#mark-added-today').click();
+  // The first 100 now have an explicit end. Switch to open-ended input to exercise the guard.
+  await page.locator('#study-range').selectOption('manual');
+  await settings(page); await page.locator('#today-date-tools summary').click(); await page.locator('#mark-added-today').click();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await expect(page.locator('#notice')).toContainText('終了番号は空欄にしない'); expect((await saved(page)).records).toEqual(before.records);
-  await page.locator('#start-number').fill('309'); await page.locator('#end-number').fill('310');
-  page.once('dialog', dialog => dialog.dismiss()); await page.locator('#mark-added-today').click();
+  await page.locator('[data-panel=study]').click(); await page.locator('#start-number').fill('309'); await page.locator('#end-number').fill('310');
+  await settings(page); page.once('dialog', dialog => dialog.dismiss()); await page.locator('#mark-added-today').click();
   expect((await saved(page)).words).toEqual(before.words);
   page.once('dialog', dialog => dialog.accept()); await page.locator('#mark-added-today').click();
-  await expect(page.locator('#front')).toHaveText('undated'); await expect(page.locator('#progress')).toContainText('No.309 · 01 / 1');
+  await page.locator('[data-panel=study]').click(); await expect(page.locator('#front')).toHaveText('undated'); await expect(page.locator('#progress')).toContainText('No.309 · 01 / 2');
   const after = await saved(page); expect(after.records).toEqual(before.records);
   expect(after.words.find(w => w.id === 'past-date').added_at).toBe(before.words.find(w => w.id === 'past-date').added_at);
-  await page.reload(); await expect(page.locator('#word-count')).toHaveText('310'); await page.locator('#mode').selectOption('today');
-  await expect(page.locator('#front')).toHaveText('undated');
+  await page.reload(); await expect(page.locator('#word-count')).toHaveText('310');
+  expect((await saved(page)).words.find(w=>w.id==='undated').added_at).toBeTruthy();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 
@@ -565,7 +566,8 @@ test('simultaneous tabs isolate double taps, retry sets and offline records', as
   await page.locator('[data-book="reading"]').click();
   await expect(page.locator('#retry-mistakes')).toBeHidden();
   await expect(page.locator('#accuracy')).toHaveText('100.0');
-  await expect(page.locator('#end-number')).toHaveValue('');
+  await expect(page.locator('#end-number')).toHaveValue('1');
+  await expect(page.locator('#study-range')).toHaveValue('1');
   await page.locator('[data-book="ex"]').click();
   await expect(page.locator('#end-number')).toHaveValue('1');
   await page.locator('#retry-mistakes').click();

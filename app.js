@@ -1,4 +1,4 @@
-import { isBundled, bookProgress, setPinned, studyView, STATE_KEY, initializeState, validateState, recordAnswer, emptyRecord, isUnlearned, isAddedToday, markAddedToday, parseFeed, upsertWords, restoreBackup, approveDeactivations, validateFeedUrl, matchesSource, shuffleDeck } from './core.js';
+import { isBundled, bookProgress, setPinned, studyView, STATE_KEY, initializeState, validateState, recordAnswer, emptyRecord, isUnlearned, markAddedToday, parseFeed, upsertWords, restoreBackup, approveDeactivations, validateFeedUrl, matchesSource, shuffleDeck } from './core.js';
 import { createReviewUI } from './review-ui.js';
 import { createListeningUI } from './listening-ui.js';
 
@@ -56,9 +56,6 @@ function chooseBook(next) {
   sessions.set(book, { deck, index, sessionMistakes, retryingMistakes, targetedSession,
     context: $('session-context').textContent, hidden: $('session-context').hidden });
   book = next; historyPage = 0;
-  for (const option of document.querySelectorAll('#mode [value="today"], #listen-mode [value="today"]')) {
-    option.hidden = option.disabled = isBundled(book);
-  }
   $('search').placeholder = isBundled(book) ? `${sourceLabel(book)}・意味・例文を検索` : '例：clumsy、不器用';
   setMaster(master);
   document.querySelectorAll('[data-book]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.book === book)));
@@ -139,19 +136,63 @@ function renderSummary() {
   updateRangeLimits();
   listeningUI?.refresh();
 }
+// Values of the editable number fields are already saved per book in preferences.
+// Remember the preset separately so a short final block can grow after a sync.
+function rangePicker(selectId, startId, endId, onSelect) {
+  const select = $(selectId), first = $(startId), last = $(endId);
+  const choices = new Map();
+  let renderedTotal;
+  function apply(choice, total) {
+    choices.set(book, choice);
+    select.value = choice;
+    if (choice === 'manual') return;
+    first.value = choice === 'all' ? '1' : choice;
+    last.value = choice === 'all' || !total ? '' : String(Math.min(Number(choice) + 99, total));
+  }
+  function refresh(total) {
+    if (renderedTotal !== total) {
+      renderedTotal = total;
+      const options = [];
+      for (let n = 1; n <= total; n += 100) {
+        options.push(new Option(`No.${n}〜${Math.min(n + 99, total)}`, String(n)));
+      }
+      options.push(new Option('番号を手入力', 'manual'), new Option('全範囲', 'all'));
+      select.replaceChildren(...options);
+      select.disabled = !total;
+      first.max = last.max = String(Math.max(1, total));
+    }
+    const choice = choices.get(book) || '1';
+    apply(!total ? 'all' : Number(choice) > total ? '1' : choice, total);
+    if (!total) choices.delete(book);
+  }
+  select.onchange = () => {
+    apply(select.value, renderedTotal);
+    if (select.value === 'manual') {
+      last.value = '';
+      first.focus(); first.select();
+    } else onSelect?.();
+  };
+  first.oninput = last.oninput = event => {
+    if (event.target === first && select.value !== 'manual') last.value = '';
+    apply('manual', renderedTotal);
+  };
+  return { refresh, all: () => apply('all', renderedTotal) };
+}
+const studyRange = rangePicker('study-range', 'start-number', 'end-number', start);
+const listenRange = rangePicker('listen-range', 'listen-start', 'listen-end');
+
 function updateRangeLimits() {
   if (!state) return;
   const total = state.slots.length;
   const repeated = total - state.numbers.size;
-  const maximum = Math.max(total, 1);
-  $('start-number').max = String(maximum); $('end-number').max = String(maximum);
-  $('range-help').textContent = total ? `選択した登録元の1〜${total}番から出題できます。終了を空欄にすると最後まで出題します。${repeated ? ' 同じ見出し語が複数の番号にある場合、記録は共通です。' : ''}` : 'この登録元に出題できる単語はありません。';
+  studyRange.refresh(total);
+  listenRange.refresh(total);
+  $('range-help').textContent = total ? `No.1〜${total}を100語ずつ選べます。手入力で終了を空欄にすると最後まで出題します。${repeated ? ' 同じ見出し語が複数の番号にある場合、記録は共通です。' : ''}` : 'この登録元に出題できる単語はありません。';
 }
 function updateOrderControl() {
   const weak = $('mode').value === 'weak';
   $('order').disabled = weak;
   $('order-help').hidden = !weak;
-  $('today-help').hidden = $('today-date-tools').hidden = $('mode').value !== 'today';
 }
 function startTargetedSession(ids, label, source = 'all') {
   sessionMistakes = new Set(); retryingMistakes = false;
@@ -178,13 +219,11 @@ function start() {
   $('start-number').value = String(first);
   if ($('end-number').value) $('end-number').value = String(last);
   const selected = total ? activeWords.slice(first - 1, last) : [];
-  const now = new Date();
   deck = selected.map((word, i) => ({ id: word.id, number: first + i, added_at: word.added_at })).filter(word => {
     const record = recordFor(word.id);
     return ($('mode').value !== 'pinned' || state.pins.has(word.id)) &&
       ($('mode').value !== 'missed' || record.wrongCount > 0) &&
-      ($('mode').value !== 'unlearned' || isUnlearned(record)) &&
-      ($('mode').value !== 'today' || isAddedToday(word, now));
+      ($('mode').value !== 'unlearned' || isUnlearned(record));
   });
   if ($('mode').value === 'pinned') {
     // Repeated textbook entries share one pin. Keep the first position inside the range.
@@ -331,6 +370,7 @@ function renderHistory() {
   $('history-rows').replaceChildren(fragment);
 }
 function renderSettings() {
+  $("today-date-tools").hidden = isBundled(book);
   const unknown = master.words.filter(word => !word.sources);
   $('unknown-count').textContent = `未分類の単語（${unknown.length} 語）`;
   const archive = new Map(master.commonRecords.map(row => [row.wordId, row]));
@@ -442,7 +482,7 @@ function bindEvents() {
   $('history-next').onclick = () => { historyPage++; renderHistory(); };
   $('study-pins').onclick = () => {
     $('mode').value = 'pinned';
-    $('start-number').value = '1'; $('end-number').value = '';
+    studyRange.all();
     updateOrderControl(); start();
     document.querySelector('[data-panel="study"]').click();
     $('card').focus();

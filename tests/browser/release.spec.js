@@ -129,3 +129,32 @@ test('英熟語 has its own examples, pins, review and offline progress', async 
   await page.locator('#restart').click();
   await expect(page.locator('#front')).toHaveText('get to');
 });
+
+test('mobile study blocks and custom input stay separate per book', async ({page}) => {
+  await page.goto('./');
+  const range = page.locator('#study-range');
+  const progress = page.locator('#progress');
+  await expect(progress).toContainText('No.1 · 01 / 100');
+  for (const width of [360,393]) {
+    await page.setViewportSize({width,height:800});
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  }
+  for (const [choice,start,count] of [['101',101,100],['2401',2401,12],['all',1,2412]]) {
+    await range.selectOption(choice);
+    await expect(progress).toContainText(`No.${start} · 01 / ${count}`);
+  }
+  await range.selectOption('manual');
+  await page.fill('#start-number','97');
+  await page.fill('#end-number','103');
+  await page.click('#restart');
+  await expect(progress).toContainText('No.97 · 01 / 7');
+  await page.click('[data-book=phave]');
+  await range.selectOption('101');
+  await expect(progress).toContainText('No.101 · 01 / 50');
+  await page.click('[data-book=idioms]');
+  await range.selectOption('401');
+  await expect(progress).toContainText('No.401 · 01 / 47');
+  await page.click('[data-book=ex]');
+  await expect(range).toHaveValue('manual');
+  await expect(progress).toContainText('No.97 · 01 / 7');
+});

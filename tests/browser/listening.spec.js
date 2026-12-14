@@ -78,7 +78,7 @@ test('late-arriving voices populate controls and missing Japanese voice reports 
   await page.locator('#listen-ja-voice').selectOption('new-ja'); await page.locator('#listen-end').fill('1');
   await page.locator('#listen-play').click(); await expect(page.locator('#listen-status')).toContainText('英語を読み上げ');
 });
-test('today-only listening uses recorded additions and leaves all learning data intact', async ({ page }) => {
+test('listening uses manual ranges across addition dates and leaves all learning data intact', async ({ page }) => {
   await page.clock.setFixedTime(new Date('2026-11-22T15:10:00Z')); await open(page);
   await page.evaluate(async key => {
     const C = await import('./core.js'); let s = JSON.parse(localStorage.getItem(key));
@@ -87,7 +87,7 @@ test('today-only listening uses recorded additions and leaves all learning data 
     localStorage.setItem(key, JSON.stringify(s));
   }, key);
   await page.reload(); await page.locator('[data-panel="listening"]').click(); const before = await saved(page);
-  await page.locator('[data-book="reading"]').click(); await page.locator('#listen-end').fill('2'); await page.locator('#listen-mode').selectOption('today');
+  await page.locator('[data-book="reading"]').click(); await page.locator('#listen-end').fill('2'); await page.locator('#listen-start').fill('2'); await expect(page.locator('#listen-mode option[value=today]')).toHaveCount(0);
   await page.locator('#listen-play').click(); await expect(page.locator('#listen-word')).toHaveText('new-read');
   await expect(page.locator('#listen-progress')).toContainText('No.2 · 1 / 1');
   await page.locator('#listen-stop').click(); expect(await saved(page)).toBe(before);
@@ -134,4 +134,14 @@ test('switching books stops speech and drops stale callbacks', async ({ page }) 
   await page.locator('[data-book="ex"]').click();
   await expect(page.locator('#listen-start')).toHaveValue('2');
   expect(await spoken(page)).toHaveLength(1);
+});
+
+test('listening stops when switching blocks', async ({page}) => {
+  await open(page);
+  for (const [start, count] of [[101,100],[301,8]]) {
+    await page.locator('#listen-range').selectOption(String(start));
+    await expect(page.locator('#listen-stop')).toBeDisabled();
+    await page.locator('#listen-play').click();
+    await expect(page.locator('#listen-progress')).toContainText(`No.${start} · 1 / ${count}`);
+  }
 });

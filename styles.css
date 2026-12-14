@@ -46,3 +46,11 @@
 .history-word .examples { margin-top:8px }
 .history-word .examples [lang=en] { font-size:16px }
 @media(max-width:420px) { .books { gap:3px } .books button { font-size:14px; padding-inline:0 } }
+
+.study-controls select { width:100%; min-width:0; max-width:none }
+.study-controls .range-picker { min-width:0 }
+@media(min-width:820px) {
+  .study-controls { grid-template-columns:repeat(3,minmax(0,1fr)) }
+  .study-controls .range-picker { grid-column:span 2 }
+  .study-controls .range-start { grid-column:span 1 }
+}
