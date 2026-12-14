@@ -2,7 +2,7 @@ import { bookOrder, isUnlearned, isAddedToday, matchesSource } from './core.js';
 
 /** Take a read-only snapshot, retaining the No. of the selected source. */
 export function createListeningDeck(state, { source = 'all', mode = 'all', start = 1, end = '', now = new Date() } = {}) {
-  if (!['all', 'ex', 'reading', 'phave', 'idioms'].includes(source) || !['all', 'today', 'unlearned', 'missed'].includes(mode)) throw Error('聞き流しの条件が不正です。');
+  if (!['all', 'ex', 'reading', 'phave', 'idioms', 'expressions'].includes(source) || !['all', 'today', 'unlearned', 'missed'].includes(mode)) throw Error('聞き流しの条件が不正です。');
   const words = bookOrder(state.words.filter(word => word.active && matchesSource(word, source)), source);
   if (!words.length) return [];
   const first = Number(start), last = String(end).trim() ? Number(end) : words.length;

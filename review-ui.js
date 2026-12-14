@@ -1,7 +1,7 @@
 import { matchesSource } from './core.js';
 import { classifyWord, isReviewDue, tokyoDateKey } from './repetition.js';
 
-const SOURCES = [['ex', '準1級EX'], ['reading', '長文'], ['phave', '句動詞'], ['idioms', '英熟語']];
+const SOURCES = [['ex', '準1級EX'], ['reading', '長文'], ['expressions', '句動詞・英熟語']];
 const BUCKETS = [
   ['new', '未学習', '#b9bdb1'], ['weak', '要復習', '#b88058'],
   ['learning', '定着途中', '#b59a44'], ['mastered', '安定', '#245c4b'], ['recheck', '再判定待ち', '#83a389']

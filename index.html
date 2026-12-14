@@ -25,8 +25,7 @@
     <nav class="books" aria-label="単語帳">
       <button data-book="ex" aria-pressed="true">準1級EX</button>
       <button data-book="reading" aria-pressed="false">長文</button>
-      <button data-book="phave" aria-pressed="false">句動詞</button>
-      <button data-book="idioms" aria-pressed="false">英熟語</button>
+      <button data-book="expressions" aria-pressed="false">句動詞・英熟語</button>
     </nav>
     <section class="stats" aria-label="学習の合計">
       <div><span class="stat-label">収録単語</span><p><strong id="word-count">—</strong><span>語</span></p></div>
@@ -96,6 +95,11 @@
       <p class="quiet">No.は選択中の登録元内での番号です。誤答率は「累積誤答 ÷ 出題回数」で計算し、未学習の単語は誤答率順の最後に表示します。履歴はこの端末・ブラウザに保存されます。</p>
     </section>
     <section id="settings" class="tab-panel" aria-label="同期と設定" hidden>
+      <section class="settings-card">
+        <h2>タブの表示</h2>
+        <label class="checkbox"><input id="show-reading" type="checkbox" checked>長文タブを表示する</label>
+        <p class="quiet">非表示にしても単語と学習記録は残ります。</p>
+      </section>
       <details class="notice"><summary id="unknown-count">未分類の単語</summary>
         <p>単語マスターの同じIDの sources に ex、reading、または ex|reading を設定して同期してください。旧共通記録はバックアップにも残ります。</p>
         <ul id="unknown-list"></ul>

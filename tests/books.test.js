@@ -152,3 +152,18 @@ test('PHRASE keeps 447 unique entries after PHaVE exclusion, with separate progr
   assert.deepEqual(restoreBackup(restoreBackup(base,next),next),next);
   assert.deepEqual(restoreBackup(next,learned),next);
 });
+
+test('combined view retains both original stores and plays across the boundary', () => {
+  let state = splitHistory(createState(words));
+  const verb = studyView(state,'phave').words[149].id;
+  const idiom = studyView(state,'idioms').words[0].id;
+  state = recordAnswer(setPinned(state,'phave',verb,true),verb,false,first,'phave');
+  const prior = state.phave;
+  state = recordAnswer(setPinned(state,'expressions',idiom,true),idiom,false,first,'expressions');
+  assert.deepEqual(state.phave,prior);
+  assert.equal(state.idioms.records[0].wordId,idiom);
+  assert.equal(state.expressions,undefined);
+  const view = studyView(validateState(state),'expressions');
+  assert.deepEqual(view.pins,new Set([verb,idiom]));
+  assert.deepEqual(createListeningDeck(view,{source:'expressions',start:150,end:151,mode:'missed'}).map(w=>w.id),[verb,idiom]);
+});

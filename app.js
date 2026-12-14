@@ -56,6 +56,7 @@ function chooseBook(next) {
   sessions.set(book, { deck, index, sessionMistakes, retryingMistakes, targetedSession,
     context: $('session-context').textContent, hidden: $('session-context').hidden });
   book = next; historyPage = 0;
+  $('today-date-tools').hidden = isBundled(book);
   $('search').placeholder = isBundled(book) ? `${sourceLabel(book)}・意味・例文を検索` : '例：clumsy、不器用';
   setMaster(master);
   document.querySelectorAll('[data-book]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.book === book)));
@@ -75,7 +76,7 @@ function chooseBook(next) {
 const formatDate = date => date ? new Date(date).toLocaleString('ja-JP') : '未同期';
 const recordFor = id => recordIndex.get(id) || emptyRecord(id);
 const currentWord = () => state.words.find(word => word.id === deck[index]?.id && word.active);
-const sourceLabel = word => ({ex:'準1級EX',reading:'長文',phave:'句動詞',idioms:'英熟語'})[word] || '未分類';
+const sourceLabel = word => ({ex:'準1級EX',reading:'長文',expressions:'句動詞・英熟語',phave:'句動詞',idioms:'英熟語'})[word] || '未分類';
 const sourceText = word => (word.sources || '').split('|').filter(Boolean).map(sourceLabel).join('・') || '未分類';
 function notice(message, error = false) {
   $('notice').textContent = message; $('notice').hidden = !message;
@@ -394,7 +395,7 @@ function connection() {
 async function grade(correct) {
   const word = currentWord();
   if (!word || !revealed || grading) return;
-  grading = true; renderCard();
+  grading = true; $('show-reading').disabled = true; renderCard();
   try {
     const currentDeck = deck;
     const source = book;
@@ -414,7 +415,7 @@ async function grade(correct) {
       index = 0;
     }
   } catch (error) { notice(error.message, true); }
-  finally { grading = false; renderCard(); }
+  finally { grading = false; $('show-reading').disabled = false; renderCard(); }
 }
 async function runSync(manual) {
   const url = state.settings.feedUrl;
@@ -631,8 +632,25 @@ async function boot() {
     };
     setMaster(navigator.locks ? await navigator.locks.request(STATE_KEY, initialize) : initialize());
     preferences.set('reading', values());
-    preferences.set('phave', values());
-    preferences.set('idioms', values());
+    preferences.set('expressions', values());
+    const readingKey = STATE_KEY + ':showReading';
+    const toggle = $('show-reading');
+    const readingTab = document.querySelector('[data-book=reading]');
+    function showReading(visible) {
+      if (!visible && book === 'reading') chooseBook('ex');
+      readingTab.hidden = !visible;
+      toggle.checked = visible;
+    }
+    showReading(localStorage.getItem(readingKey) !== 'false');
+    toggle.onchange = () => {
+      try {
+        localStorage.setItem(readingKey, String(toggle.checked));
+        showReading(toggle.checked);
+      } catch (error) {
+        toggle.checked = !readingTab.hidden;
+        notice(error.message, true);
+      }
+    };
     document.querySelectorAll('[data-book]').forEach(button => button.onclick = () => chooseBook(button.dataset.book));
     $('feed-url').value = state.settings.feedUrl;
     reviewUI = createReviewUI({ getState: () => state, startSession: startTargetedSession });
