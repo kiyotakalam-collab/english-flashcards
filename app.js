@@ -122,7 +122,12 @@ async function transact(operation) {
     if (!$('review').hidden) reviewUI?.render();
     if (!$('history').hidden) renderHistory();
   };
-  if (navigator.locks) await navigator.locks.request(STATE_KEY, write);
+  if (navigator.locks) await navigator.locks.request(STATE_KEY, async () => {
+    write();
+    // Keep the lock across the task boundary while Chromium propagates
+    // localStorage to the next tab before it reads the shared snapshot.
+    await new Promise(resolve => setTimeout(resolve, 16));
+  });
   else write();
 }
 function renderSummary() {
