@@ -110,11 +110,14 @@ test('v3 grading keeps vocabulary and unaffected rows reusable without mutating 
 test('Replacement expressions retain supplied order and track answers independently of shared vocabulary', () => {
   const base = splitHistory(createState([{id:'a piece of ～',word:'a piece of ～',meaning:'維持する',sources:'ex|reading'}]));
   const view = studyView(base, 'expressions');
-  assert.equal(view.words.length, 675);
-  assert.equal(view.ids.size, 675);
-  assert.equal(new Set(view.words.map(w=>w.word)).size, 675);
+  assert.equal(view.words.length, 1000);
+  assert.equal(view.ids.size, 1000);
+  assert.equal(new Set(view.words.map(w=>w.word)).size, 1000);
   assert.ok(view.words.every(w => w.word && w.meaning && !w.examples));
-  assert.equal(view.words.at(-1).word, 'come close/near to doing');
+  assert.equal(view.words[674].word, 'come close/near to doing');
+  assert.equal(view.words[675].word, 'with a view to doing');
+  assert.equal(view.words.at(-1).word, 'to date');
+  view.words.forEach((entry, i) => assert.equal(entry.id, 'expr1:' + (i + 1)));
   const firstId = view.words[0].id;
   const pinned = setPinned(base, 'expressions', firstId, true);
   const graded = recordAnswer(pinned, firstId, false, first, 'expressions');

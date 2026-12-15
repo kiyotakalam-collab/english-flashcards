@@ -66,7 +66,7 @@ test('Replacement expressions show English before translations, searchable meani
   await page.goto('./');
   await expect(page.locator('#front')).toHaveText('vulnerable');
   await page.locator('[data-book=expressions]').click();
-  await expect(page.locator('#word-count')).toHaveText('675');
+  await expect(page.locator('#word-count')).toHaveText('1,000');
   await expect(page.locator('#front')).toHaveText('a piece of ～');
   await expect(page.locator('#meaning')).toBeHidden();
   await expect(page.locator('#examples [lang=ja]')).toHaveCount(0);
@@ -103,7 +103,7 @@ test('No.151 has its own translation, pins, review and offline progress', async 
   await page.locator('[data-book=expressions]').click();
   await page.fill('#start-number','151');
   await page.click('#restart');
-  await expect(page.locator('#word-count')).toHaveText('675');
+  await expect(page.locator('#word-count')).toHaveText('1,000');
   await expect(page.locator('#front')).toHaveText('in public');
   await expect(page.locator('#meaning')).toBeHidden();
   await expect(page.locator('#examples [lang=ja]')).toHaveCount(0);
@@ -118,7 +118,7 @@ test('No.151 has its own translation, pins, review and offline progress', async 
   await page.locator('[data-book=ex]').click();
   await expect(page.locator('#wrong-count')).toHaveText('0');
   await page.locator('[data-book=expressions]').click();
-  await expect(page.locator('#word-count')).toHaveText('675');
+  await expect(page.locator('#word-count')).toHaveText('1,000');
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
   await expect(page.locator('#offline-status')).toContainText('準備ができました');
   await context.setOffline(true);
@@ -132,6 +132,11 @@ test('No.151 has its own translation, pins, review and offline progress', async 
   await page.locator('#start-number').fill('675');
   await page.locator('#restart').click();
   await expect(page.locator('#front')).toHaveText('come close/near to doing');
+  await page.click('#skip');
+  await expect(page.locator('#front')).toHaveText('with a view to doing');
+  await page.fill('#start-number','1000');
+  await page.click('#restart');
+  await expect(page.locator('#front')).toHaveText('to date');
 });
 
 test('mobile study blocks and custom input stay separate per book', async ({page}) => {
@@ -156,7 +161,9 @@ test('mobile study blocks and custom input stay separate per book', async ({page
   await range.selectOption('101');
   await expect(progress).toContainText('No.101 · 01 / 100');
   await range.selectOption('601');
-  await expect(progress).toContainText('No.601 · 01 / 75');
+  await expect(progress).toContainText('No.601 · 01 / 100');
+  await range.selectOption('901');
+  await expect(progress).toContainText('No.901 · 01 / 100');
   await page.click('[data-book=ex]');
   await expect(range).toHaveValue('manual');
   await expect(progress).toContainText('No.97 · 01 / 7');
