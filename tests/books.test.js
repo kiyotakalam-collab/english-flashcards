@@ -177,3 +177,27 @@ test('identical headwords in the two expression books have independent pins and 
   assert.deepEqual(createListeningDeck(studyView(next,'sokujuku'),{source:'sokujuku',mode:'missed'}).map(w=>w.number),[19]);
   assert.deepEqual(restoreBackup(restoreBackup(base,next),next),next);
 });
+
+test('EX phrase section reuses existing answers and pins without leaking into vocabulary or reading', () => {
+  const entries = [2017,2016,1681,1680].map((n,i)=>({...words[i],range:'EX:'+n,sources:'ex|reading'}));
+  const base = splitHistory(createState(entries));
+  const learned = recordAnswer(setPinned(base,'ex','2',true),'2',false,first,'ex');
+  const phrases = studyView(learned,'exPhrases');
+  assert.deepEqual(phrases.slots.map(w=>w.id),['2','1']);
+  assert.deepEqual(phrases.records,learned.records);
+  assert.deepEqual([...phrases.pins],['2']);
+  const vocab = studyView(learned,'ex');
+  assert.deepEqual(vocab.slots.map(w=>w.id),['3','0']);
+  assert.equal(vocab.pins.size,0);
+  assert.equal(vocab.records.length,0);
+  assert.deepEqual(createListeningDeck(phrases,{source:'exPhrases'}).map(w=>w.id),['2','1']);
+  const next = recordAnswer(setPinned(learned,'exPhrases','1',true),'2',true,later,'exPhrases');
+  assert.equal(next.records[0].wrongCount,1);
+  assert.equal(next.records[0].correctCount,1);
+  assert.deepEqual(next.readingRecords,[]);
+  assert.deepEqual(next.pins.ex,['2','1']);
+  assert.throws(()=>recordAnswer(next,'0',true,later,'exPhrases'));
+  const synced = upsertWords(next,[{...entries[2],range:''}]).state;
+  assert.deepEqual(studyView(synced,'exPhrases').records,next.records);
+  assert.deepEqual(restoreBackup(restoreBackup(base,next),next),next);
+});

@@ -1,4 +1,4 @@
-import { isBundled, bookProgress, setPinned, studyView, STATE_KEY, initializeState, validateState, recordAnswer, emptyRecord, isUnlearned, markAddedToday, parseFeed, upsertWords, restoreBackup, approveDeactivations, validateFeedUrl, matchesSource, shuffleDeck, addPersonalReading } from './core.js';
+import { isMaterial, bookProgress, setPinned, studyView, STATE_KEY, initializeState, validateState, recordAnswer, emptyRecord, isUnlearned, markAddedToday, parseFeed, upsertWords, restoreBackup, approveDeactivations, validateFeedUrl, matchesSource, shuffleDeck, addPersonalReading } from './core.js';
 import { createReviewUI } from './review-ui.js';
 import { createListeningUI } from './listening-ui.js';
 
@@ -22,7 +22,7 @@ function setMaster(next) {
     // Grading and pins do not change book order or membership.
     const { records: rows, pins } = bookProgress(next, book);
     state.records = rows.filter(row => state.ids.has(row.wordId));
-    state.pins = new Set(pins);
+    state.pins = new Set(pins?.filter(id => state.ids.has(id)));
     state.settings = next.settings;
     master = next;
     recordIndex = new Map(state.records.map(row => [row.wordId, row]));
@@ -32,7 +32,8 @@ function setMaster(next) {
     word.range !== master.words[i]?.range && (word.range?.startsWith('EX:') || master.words[i]?.range?.startsWith('EX:')));
   if (reordered) {
     sessions.delete('ex');
-    if (book === 'ex') listeningUI?.stop();
+    sessions.delete('exPhrases');
+    if (book === 'ex' || book === 'exPhrases') listeningUI?.stop();
   }
   if (master && master !== next) {
     const changed = next.words.some((word, i) => {
@@ -47,7 +48,7 @@ function setMaster(next) {
   master = next;
   state = studyView(master, book);
   recordIndex = new Map(state.records.map(row => [row.wordId, row]));
-  if (reordered && book === 'ex' && !revealed && !index && !targetedSession && !retryingMistakes) start();
+  if (reordered && (book === 'ex' || book === 'exPhrases') && !revealed && !index && !targetedSession && !retryingMistakes) start();
 }
 function chooseBook(next) {
   if (grading || next === book) return;
@@ -56,11 +57,11 @@ function chooseBook(next) {
   sessions.set(book, { deck, index, sessionMistakes, retryingMistakes, targetedSession,
     context: $('session-context').textContent, hidden: $('session-context').hidden });
   book = next; historyPage = 0;
-  $('today-date-tools').hidden = isBundled(book);
-  $('search').placeholder = isBundled(book) ? `${sourceLabel(book)}・意味を検索` : '例：clumsy、不器用';
+  $('today-date-tools').hidden = isMaterial(book);
+  $('search').placeholder = isMaterial(book) ? `${sourceLabel(book)}・意味を検索` : '例：clumsy、不器用';
   setMaster(master);
-  $('material-picker').hidden = !isBundled(book);
-  const tab = isBundled(book) ? 'expressions' : book;
+  $('material-picker').hidden = !isMaterial(book);
+  const tab = isMaterial(book) ? 'expressions' : book;
   document.querySelectorAll('[data-book]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.book === tab)));
   preferences.get(book).forEach((value, i) => { $(controls[i]).value = value; });
   updateOrderControl(); renderSummary(); if (!$('review').hidden) reviewUI.render();
@@ -78,8 +79,14 @@ function chooseBook(next) {
 const formatDate = date => date ? new Date(date).toLocaleString('ja-JP') : '未同期';
 const recordFor = id => recordIndex.get(id) || emptyRecord(id);
 const currentWord = () => state.words.find(word => word.id === deck[index]?.id && word.active);
-const sourceLabel = word => ({ex:'準1級EX',reading:'長文',expressions:'英熟語ターゲット1000',sokujuku:'速読英熟語',phave:'句動詞',idioms:'英熟語'})[word] || '未分類';
-const sourceText = word => (word.sources || '').split('|').filter(Boolean).map(sourceLabel).join('・') || '未分類';
+const sourceLabel = word => ({ex:'準1級EX',reading:'長文',expressions:'英熟語ターゲット1000',sokujuku:'速読英熟語',exPhrases:'準1級EX（熟語）',phave:'句動詞',idioms:'英熟語'})[word] || '未分類';
+function sourceText(word) {
+  const label = (word.sources || '').split('|').filter(Boolean).map(sourceLabel).join('・') || '未分類';
+  if ((book === 'ex' || book === 'exPhrases') && word.range?.startsWith('EX:')) {
+    return label + ' · 教材No.' + word.range.slice(3).replaceAll(',', ' / ');
+  }
+  return label;
+}
 function notice(message, error = false) {
   $('notice').textContent = message; $('notice').hidden = !message;
   $('notice').classList.toggle('error', error);
@@ -379,7 +386,7 @@ function renderHistory() {
   $('history-rows').replaceChildren(fragment);
 }
 function renderSettings() {
-  $("today-date-tools").hidden = isBundled(book);
+  $("today-date-tools").hidden = isMaterial(book);
   const unknown = master.words.filter(word => !word.sources);
   $('unknown-count').textContent = `未分類の単語（${unknown.length} 語）`;
   const archive = new Map(master.commonRecords.map(row => [row.wordId, row]));
@@ -659,10 +666,11 @@ async function boot() {
     preferences.set('reading', values());
     preferences.set('expressions', values());
     preferences.set('sokujuku', values());
+    preferences.set('exPhrases', values());
     const materialKey = STATE_KEY + ':material';
     const material = $('material');
     const previous = localStorage.getItem(materialKey);
-    material.value = isBundled(previous) ? previous : 'expressions';
+    material.value = isMaterial(previous) ? previous : 'expressions';
     material.onchange = () => {
       chooseBook(material.value);
       material.value = book;

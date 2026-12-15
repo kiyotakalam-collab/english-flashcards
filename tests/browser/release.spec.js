@@ -14,11 +14,11 @@ test('public release starts on EX and works offline from an old portal shortcut'
   expect(before.settings.feedUrl).toBe('');
   expect(before.records).toEqual([]);
   expect(before.readingRecords).toEqual([]);
-  await expect(page.locator('#end-number')).toHaveAttribute('max','2412');
+  await expect(page.locator('#end-number')).toHaveAttribute('max','2076');
   for (const name of ['writing.html','usage.html','writing.js','usage.js']) {
     expect((await request.get(new URL(name,page.url()).href)).status()).toBe(404);
   }
-  await page.locator('#start-number').fill('2412');
+  await page.locator('#start-number').fill('2076');
   await page.locator('#restart').click();
   await expect(page.locator('#front')).toHaveText('stamina');
   await page.locator('#card-pin').click();
@@ -148,7 +148,7 @@ test('mobile study blocks and custom input stay separate per book', async ({page
     await page.setViewportSize({width,height:800});
     expect(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   }
-  for (const [choice,start,count] of [['101',101,100],['2401',2401,12],['all',1,2412]]) {
+  for (const [choice,start,count] of [['101',101,100],['2001',2001,76],['all',1,2076]]) {
     await range.selectOption(choice);
     await expect(progress).toContainText(`No.${start} · 01 / ${count}`);
   }
@@ -220,7 +220,7 @@ test('expression selector remembers the last book offline and isolates ranges an
   await page.goto('./');
   await expect(page.locator('#front')).toHaveText('vulnerable');
   const material = page.locator('#material');
-  await expect(page.locator('.books button')).toHaveText(['準1級EX', 'ターゲット、速読', '長文']);
+  await expect(page.locator('.books button')).toHaveText(['準1級EX', '熟語帳', '長文']);
   await expect(material).toBeHidden();
   await page.click('[data-book=expressions]');
   await page.selectOption('#study-range','201');
@@ -249,4 +249,37 @@ test('expression selector remembers the last book offline and isolates ranges an
   await expect(material).toHaveValue('sokujuku');
   await expect(page.locator('#wrong-count')).toHaveText('1');
   await expect(page.locator('#card-pin')).toHaveAttribute('aria-pressed','true');
+});
+
+test('EX vocabulary skips printed 1681–2016 and 熟語帳 retains those entries offline',async({page,context})=>{
+  await page.goto('./');
+  await expect(page.locator('#word-count')).toHaveText('2,075');
+  await page.fill('#start-number','1681');
+  await page.click('#restart');
+  await expect(page.locator('#front')).toHaveText('species');
+  await expect(page.locator('#card-source')).toContainText('教材No.2017');
+  await page.getByRole('button',{name:'熟語帳',exact:true}).click();
+  await page.selectOption('#material','exPhrases');
+  await expect(page.locator('#word-count')).toHaveText('336');
+  await expect(page.locator('#front')).toHaveText('fall back on ～');
+  await expect(page.locator('#card-source')).toContainText('教材No.1681');
+  await page.click('#card-pin');
+  await page.click('#card');
+  await page.click('#wrong');
+  await expect(page.locator('#wrong-count')).toHaveText('1');
+  await page.fill('#start-number','336');
+  await page.click('#restart');
+  await expect(page.locator('#front')).toHaveText('pitch in');
+  await page.click('[data-panel=review]');
+  await expect(page.locator('[data-source=exPhrases] [data-bucket=weak] .bucket-count')).toHaveText('1');
+  await page.click('[data-book=ex]');
+  await expect(page.locator('#wrong-count')).toHaveText('0');
+  await expect(page.locator('#offline-status')).toContainText('準備ができました');
+  await context.setOffline(true);
+  await page.reload();
+  await expect(page.locator('#front')).toHaveText('vulnerable');
+  await page.click('[data-book=expressions]');
+  await expect(page.locator('#material')).toHaveValue('exPhrases');
+  await expect(page.locator('#card-pin')).toHaveAttribute('aria-pressed','true');
+  await expect(page.locator('#wrong-count')).toHaveText('1');
 });

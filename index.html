@@ -24,13 +24,14 @@
     <div id="fatal" class="notice error" role="alert" hidden></div>
     <nav class="books" aria-label="単語帳">
       <button data-book="ex" aria-pressed="true">準1級EX</button>
-      <button data-book="expressions" aria-pressed="false">ターゲット、速読</button>
+      <button data-book="expressions" aria-pressed="false">熟語帳</button>
       <button data-book="reading" aria-pressed="false">長文</button>
     </nav>
     <label id="material-picker" hidden>教材
       <select id="material">
         <option value="expressions">英熟語ターゲット1000</option>
         <option value="sokujuku">速読英熟語</option>
+        <option value="exPhrases">準1級EX（熟語）</option>
       </select>
     </label>
     <section class="stats" aria-label="学習の合計">
@@ -47,7 +48,7 @@
         <fieldset class="range-picker"><legend>番号を手入力</legend><label>開始<input id="start-number" type="number" inputmode="numeric" min="1" value="1" aria-label="開始番号"></label><span aria-hidden="true">〜</span><label>終了<input id="end-number" type="number" inputmode="numeric" min="1" placeholder="最後" aria-label="終了番号"></label></fieldset>
         <button id="restart" class="range-start">この範囲で開始 ↻</button>
       </div>
-      <p class="range-help" id="range-help">1〜2412番から選べます。終了を空欄にすると最後まで出題します。</p>
+      <p class="range-help" id="range-help">終了を空欄にすると最後まで出題します。</p>
       <p class="range-help" id="order-help" hidden>「累積誤答が多い順」では苦手語を優先するため、出題順の切り替えは利用できません。</p>
       <p id="session-context" class="session-context" role="status" hidden></p>
       <div class="study-meta"><span id="progress">準備しています</span><span id="card-wrong"></span><button type="button" class="pin" id="card-pin" hidden>＋ 付箋</button></div>

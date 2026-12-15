@@ -40,7 +40,15 @@ export function normalizeSources(value) {
 export function mergeSources(...values) {
   return normalizeSources(values.flatMap(value => normalizeSources(value).split('|')).filter(Boolean));
 }
+// EX edition 2 has a contiguous idiom section. Keep the master source and IDs
+// unchanged so old answers, schedules, pins and backups need no migration.
+export const isMaterial = source => source === 'exPhrases' || isBundled(source);
+function isExPhrase(word) {
+  const n = Number(/^EX:(\d+)$/.exec(word.range)?.[1]);
+  return n >= 1681 && n <= 2016;
+}
 export function matchesSource(word, source) {
+  if (source === 'exPhrases') return isExPhrase(word) && matchesSource(word, 'ex');
   if (isBundled(source) || isBundled(word.sources)) return source === word.sources || source === 'all';
   return source === 'all' || (SOURCE_ORDER.includes(source) && normalizeSources(word.sources).split('|').includes(source));
 }
@@ -232,7 +240,7 @@ export function splitHistory(state) {
 
 // Each printed position points to the same master object, even for repeated entries.
 export function bookOrder(words, source) {
-  if (source !== 'ex') return words;
+  if (source !== 'ex' && source !== 'exPhrases') return words;
   const numbered = [], extras = [];
   for (const word of words) {
     const match = /^EX:([1-9]\d{0,5}(?:,[1-9]\d{0,5})*)$/.exec(word.range);
@@ -244,10 +252,17 @@ export function bookOrder(words, source) {
 
 export function bookProgress(state, source) {
   if (isBundled(source)) return state[source] || { records: [], pins: [] };
-  return { records: source === 'reading' ? state.readingRecords : state.records, pins: state.pins?.[source] };
+  return { records: source === 'reading' ? state.readingRecords : state.records, pins: state.pins?.[source === 'exPhrases' ? 'ex' : source] };
+}
+
+function storageSource(state, source, id) {
+  if (source !== 'exPhrases') return source;
+  if (!state.words.some(w => w.id === id && matchesSource(w, source))) throw Error('この熟語は現在の学習対象ではありません。');
+  return 'ex';
 }
 
 export function setPinned(state, source, id, enabled) {
+  source = storageSource(state, source, id);
   if (isBundled(source)) {
     if (!bundledIds.get(source).has(id)) throw Error('単語が見つかりません。');
     const progress = bookProgress(state, source);
@@ -267,7 +282,8 @@ export function setPinned(state, source, id, enabled) {
 }
 
 export function studyView(state, source) {
-  let words = bundled.get(source) ?? state.words.filter(word => matchesSource(word, source));
+  let words = bundled.get(source) ?? state.words.filter(word =>
+    matchesSource(word, source) && (source !== 'ex' || !isExPhrase(word)));
   if (source === 'reading') words = words.map(word => word.localReading ? { ...word, meaning: word.localReading.meaning, added_at: word.localReading.added_at || word.added_at } : word);
   const ids = new Set(words.map(word => word.id));
   const { records, pins } = bookProgress(state, source);
@@ -277,10 +293,11 @@ export function studyView(state, source) {
     if (!numbers.has(word.id)) numbers.set(word.id, []);
     numbers.get(word.id).push(i + 1);
   });
-  return { source, words, slots, numbers, ids, pins: new Set(pins), records: records.filter(row => ids.has(row.wordId)), settings: state.settings };
+  return { source, words, slots, numbers, ids, pins: new Set(pins?.filter(id => ids.has(id))), records: records.filter(row => ids.has(row.wordId)), settings: state.settings };
 }
 
 export function recordAnswer(state, id, correct, now = new Date().toISOString(), source = 'ex') {
+  source = storageSource(state, source, id);
   const eligible = isBundled(source) ? bundledIds.get(source).has(id) : state.words.some(word => word.id === id && word.active &&
       (state.schemaVersion === 2 || (SOURCE_ORDER.includes(source) && matchesSource(word, source))));
   if (!eligible) throw new Error('この単語は現在の学習対象ではありません。');
@@ -365,6 +382,7 @@ export function upsertWords(state, incoming, now = new Date().toISOString()) {
       if (!word.active && old.active) pending.add(word.id);
       else pending.delete(word.id);
       const replacement = { ...word, sources: explicit.has(word.id) ? word.sources : old.sources, active: word.active ? true : old.active };
+      if (old.range?.startsWith('EX:') && !word.range.startsWith('EX:')) replacement.range = old.range;
       if (old.localReading) {
         replacement.localReading = old.localReading;
         replacement.sources = mergeSources(replacement.sources, 'reading');
@@ -499,7 +517,19 @@ export function restoreBackup(state, data) {
 // Install the full EX edition once. Keep local corrections, dates and inactive flags.
 // Merge after splitting old history so added membership never inherits reading answers.
 function installEdition(state, initialWords) {
-  if (state.exEdition === 2 || !initialWords.some(word => word.range === 'EX:1')) return state;
+  if (!initialWords.some(word => word.range === 'EX:1')) return state;
+  if (state.exEdition === 2) {
+    // Older Sheets imports could clear textbook numbers.
+    const missing = state.words.filter(w => !w.range.startsWith('EX:') && matchesSource(w, 'ex'));
+    if (!missing.length) return state;
+    const ranges = new Map(initialWords.map(w => [w.id, w.range]));
+    let changed = false;
+    for (const word of missing) {
+      const range = ranges.get(word.id);
+      if (range?.startsWith('EX:')) { word.range = range; changed = true; }
+    }
+    return changed ? { ...state } : state;
+  }
   const byId = new Map(state.words.map(word => [word.id, word]));
   const byName = new Map(state.words.map(word => [normalizeWord(word.word), word]));
   for (const seed of validateWords(initialWords)) {
