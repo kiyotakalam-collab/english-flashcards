@@ -181,3 +181,30 @@ test('reading visibility persists without changing the word store', async ({page
   await expect(reading).toBeVisible();
   expect(await saved(page)).toEqual(before);
 });
+
+test('personal reading form aligns three labeled inputs and accepts an optional source', async ({page}) => {
+  await page.goto('./');
+  await expect(page.locator('#front')).toHaveText('vulnerable');
+  await page.click('[data-book=reading]');
+  await page.click('[data-panel=history]');
+  await page.click('#personal-reading-add summary');
+  const form = page.locator('#personal-reading-form');
+  await expect(form.locator('label')).toHaveText(['英単語','日本語訳','出典（任意）']);
+  for (const [width, word, source] of [[360,'test phrase one','第23段落'],[393,'test phrase two','']]) {
+    await page.setViewportSize({width,height:800});
+    const rows = await form.locator('label').evaluateAll(labels => labels.map(label => {
+      const a = label.getBoundingClientRect(), b = label.control.getBoundingClientRect();
+      return { x: b.left, aligned: a.right <= b.left && a.top >= b.top && a.bottom <= b.bottom && b.right <= innerWidth };
+    }));
+    expect(rows.every(row => row.aligned && row.x === rows[0].x)).toBe(true);
+    await form.getByLabel('英単語').fill(word);
+    await form.getByLabel('日本語訳').fill('テスト');
+    await form.getByLabel('出典（任意）').fill(source);
+    await form.getByRole('button').click();
+    await expect(form.getByLabel('英単語')).toHaveValue('');
+  }
+  await page.reload();
+  await expect(page.locator('#front')).toHaveText('vulnerable');
+  const entries = (await saved(page)).words.filter(w=>w.localReading);
+  expect(entries.map(w=>w.localReading.source)).toEqual(['第23段落','']);
+});

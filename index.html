@@ -89,9 +89,9 @@
     <section id="history" class="tab-panel" aria-label="単語と学習記録" hidden>
       <div class="section-top"><h2>単語と記録</h2><span class="quiet" id="history-count"></span></div>
       <details id="personal-reading-add" class="settings-card" hidden><summary>＋ 長文単語を追加</summary><p class="quiet">登録した単語はこの端末のブラウザだけに保存されます。Sheetsや他の利用者には送られません。</p><form id="personal-reading-form">
-        <label for="personal-word">英単語</label><input id="personal-word" required autocapitalize="none" placeholder="例：account for">
-        <label for="personal-meaning">日本語訳</label><input id="personal-meaning" required placeholder="例：説明する">
-        <label for="personal-source">出典</label><input id="personal-source" aria-label="出典（任意）" placeholder="任意">
+        <label for="personal-word">英単語</label><input id="personal-word" required autocapitalize="none">
+        <label for="personal-meaning">日本語訳</label><input id="personal-meaning" required>
+        <label for="personal-source">出典（任意）</label><input id="personal-source">
         <button id="personal-submit" class="primary" type="submit">この端末に登録</button>
         <p id="personal-reading-status" role="status" aria-live="polite"></p>
       </form></details>
