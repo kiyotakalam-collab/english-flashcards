@@ -306,6 +306,8 @@ test('failure, malformed feed, reconnection and foreground auto-sync preserve ex
   await page.route(url, route => route.fulfill({ contentType: 'text/csv', headers: { 'Access-Control-Allow-Origin': '*' }, body: 'id,word,meaning,sources\nadded-2,added two,追加2,ex\n' }));
   await page.evaluate(() => window.dispatchEvent(new Event('online')));
   await expect(page.locator('#word-count')).toHaveText('310');
+  // The count renders before the sync transaction releases its lock. Test a separate foreground sync.
+  await expect(page.locator("#sync-now")).toBeEnabled();
   await page.unroute(url);
   await page.route(url, route => route.fulfill({ contentType: 'application/json', body: JSON.stringify([{ id: 'added-3', sources: 'ex', word: 'added three', meaning: '追加3' }]) }));
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
