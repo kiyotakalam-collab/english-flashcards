@@ -19,6 +19,10 @@
     <span class="connection" id="connection">接続を確認中</span>
   </header>
   <main>
+    <aside id="update-banner" class="update-banner" aria-label="アプリの更新" hidden>
+      <p id="update-message" role="status"></p>
+      <button id="update-app" class="primary" type="button">今すぐ更新</button>
+    </aside>
     <section class="intro"><div><p class="eyebrow">LITTLE BY LITTLE, EVERY DAY.</p><h1>苦手なことばを、<br class="mobile-break">ひとつずつ。</h1><p class="subtext">間違えた数も、覚えていくための記録に。</p></div><span class="intro-number" aria-hidden="true">Aa<span>YOUR DAILY PRACTICE</span></span></section>
     <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
     <div id="fatal" class="notice error" role="alert" hidden></div>
@@ -59,9 +63,14 @@
       <p id="session-context" class="session-context" role="status" hidden></p>
       <div class="study-meta"><span id="progress">準備しています</span><span id="card-wrong"></span><button type="button" class="pin" id="card-pin" hidden>＋ 付箋</button></div>
       <button id="card" class="flashcard" aria-label="意味を表示" aria-expanded="false" disabled><span class="card-label">ENGLISH → JAPANESE</span><span id="front" class="term">読み込み中…</span><span id="meaning" class="meaning" hidden></span><span id="examples" class="examples" hidden></span><span id="card-source" class="source-tag" aria-label="登録元"></span><span id="card-hint" class="card-hint">タップして意味を確認</span><span class="card-corner" aria-hidden="true">↗</span></button>
-      <div class="answer-actions"><button id="wrong" class="answer wrong" disabled><span aria-hidden="true">×</span> 間違えた</button><button id="correct" class="answer correct" disabled><span aria-hidden="true">○</span> 覚えていた</button></div>
-      <div class="study-bottom"><span>正解しても、累積誤答回数は残ります。</span><button id="skip" class="text-button" disabled>スキップ →</button></div>
-      <div id="session-done" class="session-done" hidden><strong>学習結果</strong><p id="session-done-text">今回のテストは終了しました。</p><button id="retry-mistakes" class="primary" hidden>今回間違えた単語だけ復習する</button><button id="again" class="primary">もう一度学習する</button></div>
+      <div id="session-done" class="session-done" hidden>
+        <h2>今日の復習、完了。</h2>
+        <p id="session-done-text" role="status"></p>
+        <button id="retry-mistakes" class="primary" hidden>今間違えた単語だけ再テスト</button>
+        <button id="again">もう一度学習する</button>
+      </div>
+      <div class="answer-actions" id="answer-actions"><button id="wrong" class="answer wrong" disabled><span aria-hidden="true">×</span> 間違えた</button><button id="correct" class="answer correct" disabled><span aria-hidden="true">○</span> 覚えていた</button></div>
+      <div class="study-bottom" id="study-bottom"><span>正解しても、累積誤答回数は残ります。</span><button id="skip" class="text-button" disabled>スキップ →</button></div>
     </section>
     <section id="listening" class="tab-panel" aria-label="単語の音声聞き流し" hidden>
       <section class="settings-card listening-card">
@@ -142,7 +151,7 @@
       </section>
       <section class="settings-card"><h2>バックアップ・旧HTMLからの移行</h2><p class="quiet">旧HTMLの「バックアップ (JSON)」で保存したファイルも取り込めます。取り込みは現在の履歴と統合し、正答・誤答回数が減らないよう、それぞれ大きい方を残します。</p><div class="button-row"><button id="backup">JSONを書き出す ↓</button><label class="file-button" for="restore">JSONを取り込む ↑</label><input id="restore" type="file" accept=".json,application/json" class="file-input"></div><p class="field-help">別端末の回数を合計する機能ではありません。同じバックアップを再度取り込んでも回数は増えません。ブラウザのデータ削除や端末変更に備えて定期的に書き出してください。</p></section>
       <details id="today-date-tools" hidden><summary>すでに今日追加した単語を指定する</summary><p class="quiet">この機能を入れる前の追加日は記録されていません。「学習する」の開始・終了番号で今日追加した範囲を選んでください。日付が不明な単語だけに追加日を記録し、正答・誤答や復習予定は変えません。</p><button id="mark-added-today" type="button">この番号範囲を今日の追加分にする</button></details>
-      <section class="settings-card"><h2>ホーム画面から使う</h2><p class="quiet">AndroidのChromeで開き、メニューの「ホーム画面に追加」→「インストール」を選択。初回に読み込んだ後はオフラインでも学習できます。</p><button id="install" hidden>アプリをインストール</button><p id="offline-status" class="field-help">オフラインの準備中…</p><button id="update-app" hidden>新しいバージョンに更新</button><button id="persist" class="text-button">端末にデータの長期保存をリクエスト</button><p id="persist-status" class="field-help"></p></section>
+      <section class="settings-card"><h2>ホーム画面から使う</h2><p class="quiet">AndroidのChromeで開き、メニューの「ホーム画面に追加」→「インストール」を選択。初回に読み込んだ後はオフラインでも学習できます。</p><button id="install" hidden>アプリをインストール</button><p id="offline-status" class="field-help">オフラインの準備中…</p><button id="persist" class="text-button">端末にデータの長期保存をリクエスト</button><p id="persist-status" class="field-help"></p></section>
     </section>
   </main>
   <footer><span>ことばの記録</span><span>小さな復習を、毎日の習慣に。</span></footer>

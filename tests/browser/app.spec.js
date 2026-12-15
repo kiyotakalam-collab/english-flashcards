@@ -460,11 +460,17 @@ test('application update replaces offline assets while preserving history and un
     await page.evaluate(async () => {
       const cache = await caches.open('unrelated-app'); await cache.put('/keep', new Response('keep'));
     });
+    await expect(page.locator('#update-banner')).toBeHidden();
+    await page.getByRole('button', { name: '単語と記録', exact: true }).click();
     version = 2;
-    await page.evaluate(async () => { const registration = await navigator.serviceWorker.getRegistration(); await registration.update(); });
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    await expect(page.locator('#update-message')).toHaveText('アプリの最新版が使えます');
     await expect(page.locator('#update-app')).toBeVisible();
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+    await expect(page.locator('#update-app')).toBeInViewport();
     await page.locator('#update-app').click();
     await expect(page.locator('.intro .eyebrow')).toHaveText('A LITTLE PROGRESS, EVERY DAY.');
+    await expect(page.locator('#update-banner')).toBeHidden();
     expect((await saved(page)).records[0].wrongCount).toBe(1);
     expect(await page.evaluate(() => caches.has('unrelated-app'))).toBe(true);
     const cachesAfter = await page.evaluate(() => caches.keys());
@@ -520,6 +526,10 @@ test('only mistakes from the current test are retried until correct without mixi
   await page.locator('#card').click(); await page.locator('#correct').click();
   await page.locator('#card').click(); await page.locator('#wrong').click();
   await expect(page.locator('#retry-mistakes')).toBeVisible();
+  await expect(page.locator('#card')).toBeHidden();
+  await expect(page.locator('#answer-actions')).toBeHidden();
+  await expect(page.locator('#session-done').getByRole('heading')).toHaveText('今日の復習、完了。');
+  await expect(page.locator('#session-done').getByRole('button', { name: '今間違えた単語だけ再テスト' })).toBeVisible();
   await expect(page.locator('#session-done-text')).toContainText('2 語');
   await page.locator('#retry-mistakes').click();
   await expect(page.locator('#progress')).toContainText('01 / 2');

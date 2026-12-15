@@ -6,7 +6,7 @@ const $ = id => document.getElementById(id);
 let reviewUI, listeningUI, targetedSession = null;
 let state, deck = [], index = 0, revealed = false, grading = false;
 let sessionMistakes = new Set(), retryingMistakes = false;
-let syncPromise = null, syncController, installPrompt, registration, updateRequested = false;
+let syncPromise = null, syncController, installPrompt;
 let snapshot, rawSnapshot;
 let recordIndex = new Map();
 let historyPage = 0;
@@ -321,7 +321,9 @@ function renderCard() {
   $('card').setAttribute('aria-label', word ? `${word.word}：${revealed ? '意味を隠す' : '意味を表示'}` : '学習終了');
   $('correct').disabled = $('wrong').disabled = !word || !revealed || grading;
   $('skip').disabled = !word || grading || retryingMistakes;
-  $('session-done').hidden = !!word || !deck.length;
+  const complete = !word && deck.length > 0;
+  $('session-done').hidden = !complete;
+  $('card').hidden = $('answer-actions').hidden = $('study-bottom').hidden = complete;
   $('retry-mistakes').hidden = retryingMistakes || !!word || sessionMistakes.size === 0;
   $('session-done-text').textContent = retryingMistakes ? '今回の誤答をすべて正解しました。' : sessionMistakes.size ? `今回間違えた ${sessionMistakes.size} 語を復習できます。` : '今回のテストは終了しました。';
 }
@@ -646,18 +648,57 @@ window.addEventListener('appinstalled', () => { $('install').hidden = true; noti
 async function setupOffline() {
   if (!('serviceWorker' in navigator)) { $('offline-status').textContent = 'オフライン機能にはHTTPSとService Worker対応ブラウザが必要です。'; return; }
   try {
-    registration = await navigator.serviceWorker.register('./sw.js');
-    const showUpdate = () => { if (registration.waiting && navigator.serviceWorker.controller) $('update-app').hidden = false; };
-    showUpdate();
-    registration.addEventListener('updatefound', () => {
-      const worker = registration.installing;
-      worker?.addEventListener('statechange', () => { if (worker.state === 'installed') showUpdate(); });
-    });
-    if (navigator.onLine) {
-      try { await registration.update(); showUpdate(); } catch { /* Continue with the installed offline version. */ }
+    const workers = navigator.serviceWorker;
+    const registration = await workers.register('./sw.js', { updateViaCache: 'none' });
+    const banner = $('update-banner'), message = $('update-message'), button = $('update-app');
+    let controller = workers.controller;
+    let reloadNeeded = false;
+    let updateTimer;
+    function showUpdate() {
+      if ((!registration.waiting || !workers.controller) && !reloadNeeded) return;
+      message.textContent = 'アプリの最新版が使えます';
+      banner.hidden = false;
     }
-    navigator.serviceWorker.addEventListener('controllerchange', () => { if (updateRequested) location.reload(); });
-    $('update-app').onclick = () => { updateRequested = true; registration.waiting?.postMessage({ type: 'SKIP_WAITING' }); };
+    function watchInstall() {
+      const worker = registration.installing;
+      worker?.addEventListener('statechange', showUpdate);
+    }
+    registration.addEventListener('updatefound', watchInstall);
+    watchInstall();
+    workers.addEventListener('controllerchange', () => {
+      if (controller) {
+        reloadNeeded = true;
+        if (button.disabled) { location.reload(); return; }
+      }
+      controller = workers.controller;
+      showUpdate();
+    });
+    button.onclick = () => {
+      if (grading) {
+        message.textContent = '回答の保存が終わってから更新できます';
+        return;
+      }
+      if (reloadNeeded) { location.reload(); return; }
+      if (!registration.waiting) return;
+      button.disabled = true;
+      message.textContent = 'アプリを更新しています…';
+      clearTimeout(updateTimer);
+      updateTimer = setTimeout(() => {
+        button.disabled = false;
+        message.textContent = 'もう一度「今すぐ更新」を押してください';
+      }, 10000);
+      registration.waiting.postMessage({ type: 'SKIP_WAITING' });
+    };
+    async function checkUpdate() {
+      if (!navigator.onLine || document.visibilityState === 'hidden') return;
+      try { await registration.update(); } catch { /* Continue with the installed version. */ }
+      showUpdate();
+    }
+    showUpdate();
+    void checkUpdate();
+    window.addEventListener('focus', checkUpdate);
+    window.addEventListener('online', checkUpdate);
+    document.addEventListener('visibilitychange', checkUpdate);
     await navigator.serviceWorker.ready;
     $('offline-status').textContent = '✓ オフラインの準備ができました。通信がなくても起動・学習できます。';
   } catch (error) { $('offline-status').textContent = `オフライン準備に失敗：${error.message}。接続を確認して再読み込みしてください。`; }

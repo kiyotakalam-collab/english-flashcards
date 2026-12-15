@@ -70,3 +70,23 @@
 #bulk-words{width:100%;min-width:0;resize:vertical;font:inherit;font-size:16px;padding:10px;border:1px solid var(--line);border-radius:8px;background:transparent;color:inherit}
 #bulk-status{margin:0;overflow-wrap:anywhere}
 #bulk-status:empty{display:none}
+
+.update-banner {
+  position: sticky;
+  top: max(8px, env(safe-area-inset-top));
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 12px 0;
+  padding: 10px 12px;
+  background: #fff4ce;
+  border: 1px solid #a9863c;
+  border-radius: 12px;
+  box-shadow: 0 3px 12px #30271326;
+}
+.update-banner p { margin: 0; color: #483710; font-size: 14px; font-weight: 700 }
+.update-banner button { flex-shrink: 0; min-height: 44px; padding-inline: 14px }
+.session-done h2 { margin: 0 }
+.session-done button { display: block; width: 100%; margin-top: 12px; min-height: 44px }
