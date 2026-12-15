@@ -478,6 +478,25 @@ function download(text, filename) {
   a.click(); setTimeout(() => URL.revokeObjectURL(url), 3000);
 }
 function bindEvents() {
+  $('bulk-reading-form').onsubmit = async event => {
+    event.preventDefault();
+    const input = $('bulk-words'), status = $('bulk-status'), save = $('bulk-save');
+    if (save.disabled) return;
+    const text = input.value;
+    save.disabled = true;
+    try {
+      let result;
+      await transact(latest => {
+        result = addPersonalReading(latest, text);
+        return result.state;
+      });
+      status.textContent = `${result.added}語を追加、${result.skipped}語を除外（重複・非表示）。`;
+      if (input.value === text) input.value = '';
+      if (book === 'reading' && !deck.length) start();
+      else renderCard();
+    } catch (error) { status.textContent = error.message; }
+    finally { save.disabled = false; }
+  };
   $('personal-reading-form').onsubmit = async event => {
     event.preventDefault();
     const singleWord = $('personal-word').value.trim(), meaning = $('personal-meaning').value.trim(), source = $('personal-source').value.trim();

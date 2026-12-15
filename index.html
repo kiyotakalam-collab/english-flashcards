@@ -107,7 +107,16 @@
         <label for="personal-source">出典（任意）</label><input id="personal-source">
         <button id="personal-submit" class="primary" type="submit">この端末に登録</button>
         <p id="personal-reading-status" role="status" aria-live="polite"></p>
-      </form></details>
+      </form>
+      <details id="bulk-reading"><summary>一括登録</summary>
+        <form id="bulk-reading-form">
+          <label for="bulk-words">英単語と日本語訳をタブ区切りで貼り付け（1行1語）</label>
+          <textarea required id="bulk-words" rows="5" autocapitalize="none" spellcheck="false" placeholder="account for&#9;説明する&#10;obscure&#9;不明瞭な"></textarea>
+          <small>3列目に出典も指定できます。登録済みの単語は上書きしません。</small>
+          <button class="primary" type="submit" id="bulk-save">この端末に一括登録</button>
+          <p id="bulk-status" role="status"></p>
+        </form>
+      </details></details>
       <label class="search-label"><span>単語・意味を検索</span><input id="search" type="search" placeholder="例：clumsy、不器用" autocomplete="off"></label>
       <div class="history-options"><label class="select-wrap">並べ替え <select id="history-sort"><option value="number">No.順</option><option value="wrong-count">累積誤答が多い順</option><option value="wrong-rate">誤答率が高い順</option></select></label><label class="checkbox"><input type="checkbox" id="pinned-only">付箋付きのみ</label><button type="button" id="study-pins">付箋で演習</button><label class="checkbox"><input type="checkbox" id="show-inactive">非表示の単語も表示</label></div>
       <nav id="history-pages" class="section-top" aria-label="単語一覧のページ" hidden><button id="history-prev">← 前へ</button><span id="history-page" aria-live="polite"></span><button id="history-next">次へ →</button></nav>

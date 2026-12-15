@@ -63,3 +63,10 @@
 #personal-reading-form input{width:100%;min-width:0;margin:0;padding:10px;border:1px solid var(--line);border-radius:8px;background:transparent;color:inherit;font-size:16px}
 #personal-reading-form button,#personal-reading-status{grid-column:1/-1;margin:0}
 #personal-reading-status:empty{display:none}
+
+#bulk-reading{margin-top:16px;border-top:1px solid var(--line);padding-top:14px}
+#bulk-reading summary{cursor:pointer;font-weight:600}
+#bulk-reading-form{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;margin-top:12px;font-size:14px}
+#bulk-words{width:100%;min-width:0;resize:vertical;font:inherit;font-size:16px;padding:10px;border:1px solid var(--line);border-radius:8px;background:transparent;color:inherit}
+#bulk-status{margin:0;overflow-wrap:anywhere}
+#bulk-status:empty{display:none}
