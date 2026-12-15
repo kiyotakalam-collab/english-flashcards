@@ -57,7 +57,7 @@ function chooseBook(next) {
     context: $('session-context').textContent, hidden: $('session-context').hidden });
   book = next; historyPage = 0;
   $('today-date-tools').hidden = isBundled(book);
-  $('search').placeholder = isBundled(book) ? `${sourceLabel(book)}・意味・例文を検索` : '例：clumsy、不器用';
+  $('search').placeholder = isBundled(book) ? `${sourceLabel(book)}・意味を検索` : '例：clumsy、不器用';
   setMaster(master);
   document.querySelectorAll('[data-book]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.book === book)));
   preferences.get(book).forEach((value, i) => { $(controls[i]).value = value; });
@@ -560,7 +560,7 @@ function bindEvents() {
         const old = master[key].find(row => row.wordId === record.wordId) || emptyRecord(record.wordId);
         return record.correctCount > old.correctCount || record.wrongCount > old.wrongCount;
       })).length;
-      const phraseChanges = ['phave', 'idioms'].flatMap(source => (preview[source]?.records || []).filter(row => {
+      const phraseChanges = ['expressions', 'phave', 'idioms'].flatMap(source => (preview[source]?.records || []).filter(row => {
         const old = master[source]?.records.find(item => item.wordId === row.wordId) || emptyRecord(row.wordId);
         return row.correctCount > old.correctCount || row.wrongCount > old.wrongCount;
       })).length;

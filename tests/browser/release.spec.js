@@ -61,28 +61,27 @@ test('existing 308-word device receives EX once with local corrections, dates an
   expect(await saved(page)).toEqual(first);
 });
 
-test('PHaVE shows English before translations, searchable pairs and offline progress', async ({page,context}) => {
+test('Replacement expressions show English before translations, searchable meanings and offline progress', async ({page,context}) => {
   await page.setViewportSize({width:360,height:800});
   await page.goto('./');
   await expect(page.locator('#front')).toHaveText('vulnerable');
   await page.locator('[data-book=expressions]').click();
-  await expect(page.locator('#word-count')).toHaveText('597');
-  await expect(page.locator('#front')).toHaveText('hold out');
-  await expect(page.locator('#examples [lang=en]')).toHaveCount(3);
+  await expect(page.locator('#word-count')).toHaveText('675');
+  await expect(page.locator('#front')).toHaveText('a piece of ～');
+  await expect(page.locator('#meaning')).toBeHidden();
   await expect(page.locator('#examples [lang=ja]')).toHaveCount(0);
   await page.locator('#card-pin').click();
   await expect(page.locator('#card-pin')).toHaveAttribute('aria-pressed','true');
   await page.locator('#card').click();
-  await expect(page.locator('#examples [lang=ja]')).toHaveCount(3);
-  await expect(page.locator('#examples')).toContainText('彼女は彼を助け起こす');
+  await expect(page.locator('#examples')).toBeHidden();
+  await expect(page.locator('#meaning')).toHaveText('１つの～');
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
   await page.locator('#wrong').click();
-  await expect(page.locator('#front')).toHaveText('come off');
+  await expect(page.locator('#front')).toHaveText('a couple of ～');
   await page.locator('[data-panel=history]').click();
-  await page.locator('#search').fill('laptop');
-  await page.locator('tr[data-word-id="phave:240069"]').waitFor({state:'detached'});
-  await page.locator('#history-rows details').first().locator('summary').click();
-  await expect(page.locator('#history-rows details[open]')).toContainText('ラップトップ');
+  await page.locator('#search').fill('無作為');
+  await expect(page.locator('#history-rows')).toContainText('at random');
+  await expect(page.locator('#history-rows')).not.toContainText('a piece of ～');
   await page.locator('[data-panel=review]').click();
   await expect(page.locator('[data-source=expressions] [data-bucket=weak] .bucket-count')).toHaveText('1');
   await page.locator('[data-book=ex]').click();
@@ -94,32 +93,32 @@ test('PHaVE shows English before translations, searchable pairs and offline prog
   await page.locator('[data-book=expressions]').click();
   await expect(page.locator('#wrong-count')).toHaveText('1');
   await expect(page.locator('#card-pin')).toHaveAttribute('aria-pressed','true');
-  await expect(page.locator('#examples [lang=en]')).toHaveCount(3);
+  await expect(page.locator('#front')).toHaveText('a piece of ～');
 });
 
-test('英熟語 has its own examples, pins, review and offline progress', async ({ page,context }) => {
+test('No.151 has its own translation, pins, review and offline progress', async ({ page,context }) => {
   await page.setViewportSize({width:360,height:800});
   await page.goto('./');
   await expect(page.locator('#front')).toHaveText('vulnerable');
   await page.locator('[data-book=expressions]').click();
   await page.fill('#start-number','151');
   await page.click('#restart');
-  await expect(page.locator('#word-count')).toHaveText('597');
-  await expect(page.locator('#front')).toHaveText('used to');
-  await expect(page.locator('#examples')).toContainText('I used to play soccer');
+  await expect(page.locator('#word-count')).toHaveText('675');
+  await expect(page.locator('#front')).toHaveText('in public');
+  await expect(page.locator('#meaning')).toBeHidden();
   await expect(page.locator('#examples [lang=ja]')).toHaveCount(0);
   await page.locator('#card-pin').click();
   await expect(page.locator('#card-pin')).toHaveAttribute('aria-pressed','true');
   await page.locator('#card').click();
-  await expect(page.locator('#examples')).toContainText('毎週末サッカー');
+  await expect(page.locator('#meaning')).toHaveText('人前で、公然と');
   await page.locator('#wrong').click();
-  await expect(page.locator('#front')).toHaveText('a bit of');
+  await expect(page.locator('#front')).toHaveText('in reality');
   await page.locator('[data-panel=review]').click();
   await expect(page.locator('[data-source=expressions] [data-bucket=weak] .bucket-count')).toHaveText('1');
   await page.locator('[data-book=ex]').click();
   await expect(page.locator('#wrong-count')).toHaveText('0');
   await page.locator('[data-book=expressions]').click();
-  await expect(page.locator('#word-count')).toHaveText('597');
+  await expect(page.locator('#word-count')).toHaveText('675');
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
   await expect(page.locator('#offline-status')).toContainText('準備ができました');
   await context.setOffline(true);
@@ -130,9 +129,9 @@ test('英熟語 has its own examples, pins, review and offline progress', async 
   await page.click('#restart');
   await expect(page.locator('#wrong-count')).toHaveText('1');
   await expect(page.locator('#card-pin')).toHaveAttribute('aria-pressed','true');
-  await page.locator('#start-number').fill('597');
+  await page.locator('#start-number').fill('675');
   await page.locator('#restart').click();
-  await expect(page.locator('#front')).toHaveText('get to');
+  await expect(page.locator('#front')).toHaveText('come close/near to doing');
 });
 
 test('mobile study blocks and custom input stay separate per book', async ({page}) => {
@@ -156,8 +155,8 @@ test('mobile study blocks and custom input stay separate per book', async ({page
   await page.click('[data-book=expressions]');
   await range.selectOption('101');
   await expect(progress).toContainText('No.101 · 01 / 100');
-  await range.selectOption('501');
-  await expect(progress).toContainText('No.501 · 01 / 97');
+  await range.selectOption('601');
+  await expect(progress).toContainText('No.601 · 01 / 75');
   await page.click('[data-book=ex]');
   await expect(range).toHaveValue('manual');
   await expect(progress).toContainText('No.97 · 01 / 7');

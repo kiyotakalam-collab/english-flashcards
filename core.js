@@ -1,18 +1,10 @@
-import { phrases } from './phave.js';
-import { idioms } from './idioms.js';
+import { expressions, retiredIds } from './expressions.js';
 import { normalizeSchedule, scheduleAnswer, tokyoDateKey } from './repetition.js';
 
 // Bundled books use their own fixed IDs and never participate in Sheets sync.
-const bundled = new Map([['phave', phrases], ['idioms', idioms]]);
-const bundledIds = new Map([...bundled].map(([key, words]) => [key, new Set(words.map(w => w.id))]));
-// A combined view only. Backups and writes keep the original two namespaces.
-const expressions = [...phrases, ...idioms];
-export const isBundled = source => source === 'expressions' || bundled.has(source);
-function storageSource(source, id) {
-  if (source !== 'expressions') return source;
-  for (const [key, ids] of bundledIds) if (ids.has(id)) return key;
-  throw Error('単語が見つかりません。');
-}
+const bundled = new Map([['expressions', expressions]]);
+const bundledIds = new Map([...Object.entries(retiredIds), ['expressions', new Set(expressions.map(w => w.id))]]);
+export const isBundled = source => bundled.has(source);
 
 export const STATE_KEY = 'ex_flashcards_pwa_v2';
 export const LEGACY_KEY = 'study_flashcards_mistakes_v1';
@@ -48,7 +40,6 @@ export function mergeSources(...values) {
   return normalizeSources(values.flatMap(value => normalizeSources(value).split('|')).filter(Boolean));
 }
 export function matchesSource(word, source) {
-  if (source === 'expressions') return bundled.has(word.sources);
   if (isBundled(source) || isBundled(word.sources)) return source === word.sources || source === 'all';
   return source === 'all' || (SOURCE_ORDER.includes(source) && normalizeSources(word.sources).split('|').includes(source));
 }
@@ -251,16 +242,11 @@ export function bookOrder(words, source) {
 }
 
 export function bookProgress(state, source) {
-  if (source === 'expressions') {
-    const books = [...bundled.keys()].map(key => bookProgress(state, key));
-    return { records: books.flatMap(b => b.records), pins: books.flatMap(b => b.pins) };
-  }
   if (isBundled(source)) return state[source] || { records: [], pins: [] };
   return { records: source === 'reading' ? state.readingRecords : state.records, pins: state.pins?.[source] };
 }
 
 export function setPinned(state, source, id, enabled) {
-  source = storageSource(source, id);
   if (isBundled(source)) {
     if (!bundledIds.get(source).has(id)) throw Error('単語が見つかりません。');
     const progress = bookProgress(state, source);
@@ -280,7 +266,7 @@ export function setPinned(state, source, id, enabled) {
 }
 
 export function studyView(state, source) {
-  let words = source === 'expressions' ? expressions : bundled.get(source) ?? state.words.filter(word => matchesSource(word, source));
+  let words = bundled.get(source) ?? state.words.filter(word => matchesSource(word, source));
   if (source === 'reading') words = words.map(word => word.localReading ? { ...word, meaning: word.localReading.meaning, added_at: word.localReading.added_at || word.added_at } : word);
   const ids = new Set(words.map(word => word.id));
   const { records, pins } = bookProgress(state, source);
@@ -294,7 +280,6 @@ export function studyView(state, source) {
 }
 
 export function recordAnswer(state, id, correct, now = new Date().toISOString(), source = 'ex') {
-  source = storageSource(source, id);
   const eligible = isBundled(source) ? bundledIds.get(source).has(id) : state.words.some(word => word.id === id && word.active &&
       (state.schemaVersion === 2 || (SOURCE_ORDER.includes(source) && matchesSource(word, source))));
   if (!eligible) throw new Error('この単語は現在の学習対象ではありません。');
@@ -455,7 +440,7 @@ export function restoreBackup(state, data) {
       }
     }
     validateWords(next.words);
-    for (const source of bundled.keys()) {
+    for (const source of bundledIds.keys()) {
       if (!backup[source]) continue;
       next[source] ??= { records: [], pins: [] };
       next[source].pins = [...new Set([...next[source].pins, ...backup[source].pins])];

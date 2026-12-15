@@ -107,63 +107,53 @@ test('v3 grading keeps vocabulary and unaffected rows reusable without mutating 
   assert.deepEqual(base, before);
 });
 
-test('PHaVE pairs retain CSV order and track answers independently of shared vocabulary', () => {
-  const base = splitHistory(createState([{id:'hold out',word:'hold out',meaning:'維持する',sources:'ex|reading'}]));
-  const view = studyView(base, 'phave');
-  assert.equal(view.words.length, 150);
-  assert.equal(view.ids.size, 150);
-  const pairs = view.words.flatMap(w => w.examples);
-  assert.equal(pairs.length, 152);
-  assert.ok(pairs.every(([en,ja]) => en.trim() && ja.trim()));
-  assert.equal(view.words.at(-1).word, 'pass on');
+test('Replacement expressions retain supplied order and track answers independently of shared vocabulary', () => {
+  const base = splitHistory(createState([{id:'a piece of ～',word:'a piece of ～',meaning:'維持する',sources:'ex|reading'}]));
+  const view = studyView(base, 'expressions');
+  assert.equal(view.words.length, 675);
+  assert.equal(view.ids.size, 675);
+  assert.equal(new Set(view.words.map(w=>w.word)).size, 675);
+  assert.ok(view.words.every(w => w.word && w.meaning && !w.examples));
+  assert.equal(view.words.at(-1).word, 'come close/near to doing');
   const firstId = view.words[0].id;
-  const pinned = setPinned(base, 'phave', firstId, true);
-  const graded = recordAnswer(pinned, firstId, false, first, 'phave');
+  const pinned = setPinned(base, 'expressions', firstId, true);
+  const graded = recordAnswer(pinned, firstId, false, first, 'expressions');
   assert.deepEqual(graded.words, base.words);
   assert.deepEqual(graded.records, []);
   assert.deepEqual(graded.readingRecords, []);
   assert.equal(studyView(graded,'ex').pins.size,0);
-  assert.equal(createListeningDeck(studyView(graded,'phave'),{source:'phave',mode:'missed'})[0].word,'hold out');
+  assert.equal(createListeningDeck(studyView(graded,'expressions'),{source:'expressions',mode:'missed'})[0].word,'a piece of ～');
   const restored = restoreBackup(base, JSON.parse(JSON.stringify(graded)));
   assert.deepEqual(restoreBackup(restored,graded),graded);
-  assert.deepEqual(upsertWords(restored,base.words).state.phave,graded.phave);
-  assert.throws(()=>setPinned(graded,'phave','hold out',true));
+  assert.deepEqual(upsertWords(restored,base.words).state.expressions,graded.expressions);
+  assert.throws(()=>setPinned(graded,'expressions','a piece of ～',true));
   assert.throws(()=>recordAnswer(graded,firstId,true,later,'ex'));
 });
 
-test('PHRASE keeps 447 unique entries after PHaVE exclusion, with separate progress', () => {
+test('retired PHaVE and PHRASE records survive restore without affecting the replacement', () => {
   const base = splitHistory(old);
-  const verbs = studyView(base, 'phave'), idioms = studyView(base, 'idioms');
-  const normalize = w => w.word.trim().toLowerCase().replace(/\s+/g,' ');
-  assert.equal(new Set([...verbs.words, ...idioms.words].map(normalize)).size, 597);
-  assert.equal(idioms.ids.size, 447);
-  assert.equal(idioms.slots.length, 447);
-  assert.equal(idioms.slots[0].word, 'used to');
-  assert.equal(idioms.slots.at(-1).word, 'get to');
-  assert.ok(idioms.words.every(w => w.meaning && w.examples.length === 1 && w.examples[0].every(Boolean)));
-  const learned = recordAnswer(base, verbs.words[0].id, true, first, 'phave');
-  const id = idioms.words[0].id;
-  const next = recordAnswer(setPinned(learned, 'idioms', id, true), id, false, later, 'idioms');
-  assert.deepEqual(next.phave, learned.phave);
-  assert.deepEqual(next.records, learned.records);
-  assert.deepEqual(next.readingRecords, learned.readingRecords);
-  assert.throws(() => recordAnswer(next,id,true,later,'phave'));
-  assert.equal(createListeningDeck(studyView(next,'idioms'),{source:'idioms',mode:'missed'})[0].word,'used to');
+  const backup = structuredClone(base);
+  for (const [source,id] of [['phave','phave:240069'],['idioms','phrase:239549']]) {
+    backup[source] = { records:[{...base.records[0],wordId:id}], pins:[id] };
+  }
+  const learned = restoreBackup(base,backup);
+  const view = studyView(learned,'expressions');
+  assert.equal(view.records.length,0);
+  assert.equal(view.pins.size,0);
+  const id = view.words[0].id;
+  const next = recordAnswer(setPinned(learned,'expressions',id,true),id,false,later,'expressions');
+  for (const key of ['phave','idioms','records','readingRecords']) assert.deepEqual(next[key],backup[key]);
+  assert.throws(()=>recordAnswer(next,'phrase:239549',true,later,'expressions'));
+  assert.throws(()=>setPinned(next,'expressions','phave:240069',true));
   assert.deepEqual(restoreBackup(restoreBackup(base,next),next),next);
   assert.deepEqual(restoreBackup(next,learned),next);
 });
 
-test('combined view retains both original stores and plays across the boundary', () => {
+test('listening retains new list order across the old boundary', () => {
   let state = splitHistory(createState(words));
-  const verb = studyView(state,'phave').words[149].id;
-  const idiom = studyView(state,'idioms').words[0].id;
-  state = recordAnswer(setPinned(state,'phave',verb,true),verb,false,first,'phave');
-  const prior = state.phave;
-  state = recordAnswer(setPinned(state,'expressions',idiom,true),idiom,false,first,'expressions');
-  assert.deepEqual(state.phave,prior);
-  assert.equal(state.idioms.records[0].wordId,idiom);
-  assert.equal(state.expressions,undefined);
+  const ids = studyView(state,'expressions').slots.slice(149,151).map(w=>w.id);
+  for (const id of ids) state = recordAnswer(setPinned(state,'expressions',id,true),id,false,first,'expressions');
   const view = studyView(validateState(state),'expressions');
-  assert.deepEqual(view.pins,new Set([verb,idiom]));
-  assert.deepEqual(createListeningDeck(view,{source:'expressions',start:150,end:151,mode:'missed'}).map(w=>w.id),[verb,idiom]);
+  assert.deepEqual(view.pins,new Set(ids));
+  assert.deepEqual(createListeningDeck(view,{source:'expressions',start:150,end:151,mode:'missed'}).map(w=>w.word),['in other words','in public']);
 });
