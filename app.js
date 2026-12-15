@@ -471,17 +471,15 @@ function bindEvents() {
   $('personal-reading-form').onsubmit = async event => {
     event.preventDefault();
     const singleWord = $('personal-word').value.trim(), meaning = $('personal-meaning').value.trim(), source = $('personal-source').value.trim();
-    const bulk = $('personal-bulk').value.trim();
-    const single = singleWord || meaning || source;
     const status = $('personal-reading-status');
-    if (single && bulk) { status.textContent = '個別登録か一括登録のどちらか一方を入力してください。'; return; }
-    const payload = bulk || [singleWord, meaning, source].join('\t');
+    if (!singleWord || !meaning) { status.textContent = '英単語と日本語訳を入力してください。'; return; }
+    const payload = [singleWord, meaning, source].map(value => value.replaceAll('\t', ' ')).join('\t');
     $('personal-submit').disabled = true;
     try {
       let result;
       await transact(latest => { result = addPersonalReading(latest, payload); return result.state; });
       status.textContent = `${result.added}語を追加・${result.skipped}語を除外（登録済み／非表示）。この端末だけに保存しました。`;
-      for (const id of ['personal-word', 'personal-meaning', 'personal-source', 'personal-bulk']) $(id).value = '';
+      for (const id of ['personal-word', 'personal-meaning', 'personal-source' ]) $(id).value = '';
       if (book === 'reading' && !deck.length) start();
       else renderCard();
     } catch (error) { status.textContent = error.message; }

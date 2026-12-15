@@ -88,7 +88,13 @@
     </section>
     <section id="history" class="tab-panel" aria-label="単語と学習記録" hidden>
       <div class="section-top"><h2>単語と記録</h2><span class="quiet" id="history-count"></span></div>
-      <details id="personal-reading-add" class="settings-card" hidden><summary>＋ 長文単語を追加</summary><p class="quiet">登録した単語はこの端末のブラウザだけに保存されます。Sheetsや他の利用者には送られません。</p><form id="personal-reading-form"><label for="personal-word">英単語・熟語</label><input id="personal-word" type="text" placeholder="例：account for"><label for="personal-meaning">日本語訳</label><input id="personal-meaning" type="text" placeholder="例：説明する"><label for="personal-source">出典（任意）</label><input id="personal-source" type="text" placeholder="例：慶應文学部2025"><label for="personal-bulk">一括登録（英単語と日本語訳をタブ区切り、1語1行）</label><textarea id="personal-bulk" rows="4" placeholder="英単語&#9;日本語訳&#10;英熟語&#9;日本語訳" style="width:100%;font:inherit;padding:10px"></textarea><p class="field-help">個別または一括のどちらかを入力してください。既に長文にある単語は上書きしません。</p><button id="personal-submit" class="primary" type="submit">この端末に登録</button><p id="personal-reading-status" role="status" aria-live="polite"></p></form></details>
+      <details id="personal-reading-add" class="settings-card" hidden><summary>＋ 長文単語を追加</summary><p class="quiet">登録した単語はこの端末のブラウザだけに保存されます。Sheetsや他の利用者には送られません。</p><form id="personal-reading-form">
+        <label for="personal-word">英単語</label><input id="personal-word" required autocapitalize="none" placeholder="例：account for">
+        <label for="personal-meaning">日本語訳</label><input id="personal-meaning" required placeholder="例：説明する">
+        <label for="personal-source">出典</label><input id="personal-source" aria-label="出典（任意）" placeholder="任意">
+        <button id="personal-submit" class="primary" type="submit">この端末に登録</button>
+        <p id="personal-reading-status" role="status" aria-live="polite"></p>
+      </form></details>
       <label class="search-label"><span>単語・意味を検索</span><input id="search" type="search" placeholder="例：clumsy、不器用" autocomplete="off"></label>
       <div class="history-options"><label class="select-wrap">並べ替え <select id="history-sort"><option value="number">No.順</option><option value="wrong-count">累積誤答が多い順</option><option value="wrong-rate">誤答率が高い順</option></select></label><label class="checkbox"><input type="checkbox" id="pinned-only">付箋付きのみ</label><button type="button" id="study-pins">付箋で演習</button><label class="checkbox"><input type="checkbox" id="show-inactive">非表示の単語も表示</label></div>
       <nav id="history-pages" class="section-top" aria-label="単語一覧のページ" hidden><button id="history-prev">← 前へ</button><span id="history-page" aria-live="polite"></span><button id="history-next">次へ →</button></nav>

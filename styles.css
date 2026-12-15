@@ -55,3 +55,9 @@
   .study-controls .range-picker { grid-column:span 2 }
   .study-controls .range-start { grid-column:span 1 }
 }
+
+#personal-reading-form{display:grid;grid-template-columns:max-content minmax(0,1fr);align-items:center;gap:12px;margin-top:16px}
+#personal-reading-form label{margin:0;white-space:nowrap;font-size:14px}
+#personal-reading-form input{width:100%;min-width:0;margin:0;padding:10px;border:1px solid var(--line);border-radius:8px;background:transparent;color:inherit;font-size:16px}
+#personal-reading-form button,#personal-reading-status{grid-column:1/-1;margin:0}
+#personal-reading-status:empty{display:none}
