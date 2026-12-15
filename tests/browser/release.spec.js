@@ -220,6 +220,7 @@ test('expression selector remembers the last book offline and isolates ranges an
   await page.goto('./');
   await expect(page.locator('#front')).toHaveText('vulnerable');
   const material = page.locator('#material');
+  await expect(page.locator('.books button')).toHaveText(['準1級EX', 'ターゲット、速読', '長文']);
   await expect(material).toBeHidden();
   await page.click('[data-book=expressions]');
   await page.selectOption('#study-range','201');
