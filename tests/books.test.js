@@ -160,3 +160,20 @@ test('listening retains new list order across the old boundary', () => {
   assert.deepEqual(view.pins,new Set(ids));
   assert.deepEqual(createListeningDeck(view,{source:'expressions',start:150,end:151,mode:'missed'}).map(w=>w.word),['in other words','in public']);
 });
+
+test('identical headwords in the two expression books have independent pins and review histories', () => {
+  const base = splitHistory(createState(words));
+  const target = studyView(base,'expressions').slots[74];
+  const speed = studyView(base,'sokujuku');
+  assert.equal(speed.ids.size,1084);
+  assert.equal(speed.slots.at(-1).word,'on ～');
+  const other = speed.slots[18];
+  assert.equal(other.word,target.word);
+  const before = recordAnswer(base,target.id,true,first,'expressions');
+  const next = recordAnswer(setPinned(before,'sokujuku',other.id,true),other.id,false,later,'sokujuku');
+  assert.deepEqual(next.expressions,before.expressions);
+  assert.deepEqual(next.expressions.pins,[]);
+  assert.throws(()=>recordAnswer(next,target.id,true,later,'sokujuku'));
+  assert.deepEqual(createListeningDeck(studyView(next,'sokujuku'),{source:'sokujuku',mode:'missed'}).map(w=>w.number),[19]);
+  assert.deepEqual(restoreBackup(restoreBackup(base,next),next),next);
+});

@@ -214,3 +214,38 @@ test('personal reading form aligns three labeled inputs and accepts an optional 
   const entries = (await saved(page)).words.filter(w=>w.localReading);
   expect(entries.map(w=>w.localReading.source)).toEqual(['第23段落','']);
 });
+
+test('expression selector remembers the last book offline and isolates ranges and records',async({page,context})=>{
+  await page.setViewportSize({width:360,height:800});
+  await page.goto('./');
+  await expect(page.locator('#front')).toHaveText('vulnerable');
+  const material = page.locator('#material');
+  await expect(material).toBeHidden();
+  await page.click('[data-book=expressions]');
+  await page.selectOption('#study-range','201');
+  await material.selectOption('sokujuku');
+  await expect(page.locator('#front')).toHaveText('be late for ～');
+  await expect(page.locator('#word-count')).toHaveText('1,084');
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+  await page.click('#card-pin');
+  await page.click('#card');
+  await page.click('#wrong');
+  await expect(page.locator('#front')).toHaveText('once in a while');
+  await material.selectOption('expressions');
+  await expect(page.locator('#study-range')).toHaveValue('201');
+  await expect(page.locator('#wrong-count')).toHaveText('0');
+  await material.selectOption('sokujuku');
+  await expect(page.locator('#front')).toHaveText('once in a while');
+  await page.selectOption('#study-range','1001');
+  await expect(page.locator('#progress')).toContainText('No.1001 · 01 / 84');
+  await page.click('[data-panel=review]');
+  await expect(page.locator('[data-source=sokujuku] [data-bucket=weak] .bucket-count')).toHaveText('1');
+  await expect(page.locator('#offline-status')).toContainText('準備ができました');
+  await context.setOffline(true);
+  await page.reload();
+  await expect(page.locator('#front')).toHaveText('vulnerable');
+  await page.click('[data-book=expressions]');
+  await expect(material).toHaveValue('sokujuku');
+  await expect(page.locator('#wrong-count')).toHaveText('1');
+  await expect(page.locator('#card-pin')).toHaveAttribute('aria-pressed','true');
+});

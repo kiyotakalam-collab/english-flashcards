@@ -27,6 +27,12 @@
       <button data-book="reading" aria-pressed="false">長文</button>
       <button data-book="expressions" aria-pressed="false">句動詞・英熟語</button>
     </nav>
+    <label id="material-picker" hidden>教材
+      <select id="material">
+        <option value="expressions">英熟語ターゲット1000</option>
+        <option value="sokujuku">速読英熟語</option>
+      </select>
+    </label>
     <section class="stats" aria-label="学習の合計">
       <div><span class="stat-label">収録単語</span><p><strong id="word-count">—</strong><span>語</span></p></div>
       <div><span class="stat-label">累積誤答</span><p><strong id="wrong-count">—</strong><span>回</span></p></div>

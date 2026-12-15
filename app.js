@@ -59,7 +59,9 @@ function chooseBook(next) {
   $('today-date-tools').hidden = isBundled(book);
   $('search').placeholder = isBundled(book) ? `${sourceLabel(book)}・意味を検索` : '例：clumsy、不器用';
   setMaster(master);
-  document.querySelectorAll('[data-book]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.book === book)));
+  $('material-picker').hidden = !isBundled(book);
+  const tab = isBundled(book) ? 'expressions' : book;
+  document.querySelectorAll('[data-book]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.book === tab)));
   preferences.get(book).forEach((value, i) => { $(controls[i]).value = value; });
   updateOrderControl(); renderSummary(); if (!$('review').hidden) reviewUI.render();
   if (!$('history').hidden) renderHistory();
@@ -76,7 +78,7 @@ function chooseBook(next) {
 const formatDate = date => date ? new Date(date).toLocaleString('ja-JP') : '未同期';
 const recordFor = id => recordIndex.get(id) || emptyRecord(id);
 const currentWord = () => state.words.find(word => word.id === deck[index]?.id && word.active);
-const sourceLabel = word => ({ex:'準1級EX',reading:'長文',expressions:'句動詞・英熟語',phave:'句動詞',idioms:'英熟語'})[word] || '未分類';
+const sourceLabel = word => ({ex:'準1級EX',reading:'長文',expressions:'英熟語ターゲット1000',sokujuku:'速読英熟語',phave:'句動詞',idioms:'英熟語'})[word] || '未分類';
 const sourceText = word => (word.sources || '').split('|').filter(Boolean).map(sourceLabel).join('・') || '未分類';
 function notice(message, error = false) {
   $('notice').textContent = message; $('notice').hidden = !message;
@@ -401,7 +403,7 @@ function connection() {
 async function grade(correct) {
   const word = currentWord();
   if (!word || !revealed || grading) return;
-  grading = true; $('show-reading').disabled = true; renderCard();
+  grading = true; $('material').disabled = $('show-reading').disabled = true; renderCard();
   try {
     const currentDeck = deck;
     const source = book;
@@ -421,7 +423,7 @@ async function grade(correct) {
       index = 0;
     }
   } catch (error) { notice(error.message, true); }
-  finally { grading = false; $('show-reading').disabled = false; renderCard(); }
+  finally { grading = false; $('material').disabled = $('show-reading').disabled = false; renderCard(); }
 }
 async function runSync(manual) {
   const url = state.settings.feedUrl;
@@ -560,7 +562,7 @@ function bindEvents() {
         const old = master[key].find(row => row.wordId === record.wordId) || emptyRecord(record.wordId);
         return record.correctCount > old.correctCount || record.wrongCount > old.wrongCount;
       })).length;
-      const phraseChanges = ['expressions', 'phave', 'idioms'].flatMap(source => (preview[source]?.records || []).filter(row => {
+      const phraseChanges = ['expressions', 'sokujuku', 'phave', 'idioms'].flatMap(source => (preview[source]?.records || []).filter(row => {
         const old = master[source]?.records.find(item => item.wordId === row.wordId) || emptyRecord(row.wordId);
         return row.correctCount > old.correctCount || row.wrongCount > old.wrongCount;
       })).length;
@@ -656,6 +658,17 @@ async function boot() {
     setMaster(navigator.locks ? await navigator.locks.request(STATE_KEY, initialize) : initialize());
     preferences.set('reading', values());
     preferences.set('expressions', values());
+    preferences.set('sokujuku', values());
+    const materialKey = STATE_KEY + ':material';
+    const material = $('material');
+    const previous = localStorage.getItem(materialKey);
+    material.value = isBundled(previous) ? previous : 'expressions';
+    material.onchange = () => {
+      chooseBook(material.value);
+      material.value = book;
+      try { localStorage.setItem(materialKey, book); }
+      catch { notice('教材の選択を保存できませんでした。', true); }
+    };
     const readingKey = STATE_KEY + ':showReading';
     const toggle = $('show-reading');
     const readingTab = document.querySelector('[data-book=reading]');
@@ -674,7 +687,7 @@ async function boot() {
         notice(error.message, true);
       }
     };
-    document.querySelectorAll('[data-book]').forEach(button => button.onclick = () => chooseBook(button.dataset.book));
+    document.querySelectorAll('[data-book]').forEach(button => button.onclick = () => chooseBook(button.dataset.book === 'expressions' ? material.value : button.dataset.book));
     $('feed-url').value = state.settings.feedUrl;
     reviewUI = createReviewUI({ getState: () => state, startSession: startTargetedSession });
     bindEvents(); updateOrderControl(); renderSummary(); renderSettings(); start();

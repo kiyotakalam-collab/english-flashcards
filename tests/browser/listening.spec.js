@@ -145,3 +145,17 @@ test('listening stops when switching blocks', async ({page}) => {
     await expect(page.locator('#listen-progress')).toContainText(`No.${start} · 1 / ${count}`);
   }
 });
+
+test('switching textbooks stops playback and restores the selected range',async({page})=>{
+  await open(page);
+  await page.click('[data-book=expressions]');
+  await page.selectOption('#listen-range','201');
+  await page.click('#listen-play');
+  await page.selectOption('#material','sokujuku');
+  await expect(page.locator('#listen-stop')).toBeDisabled();
+  await page.click('#listen-play');
+  await expect(page.locator('#listen-word')).toHaveText('be late for ～');
+  await page.selectOption('#material','expressions');
+  await expect(page.locator('#listen-range')).toHaveValue('201');
+  await expect(page.locator('#listen-stop')).toBeDisabled();
+});

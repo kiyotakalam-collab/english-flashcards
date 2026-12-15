@@ -1,9 +1,10 @@
+import { sokujuku } from './sokujuku.js';
 import { expressions, retiredIds } from './expressions.js';
 import { normalizeSchedule, scheduleAnswer, tokyoDateKey } from './repetition.js';
 
 // Bundled books use their own fixed IDs and never participate in Sheets sync.
-const bundled = new Map([['expressions', expressions]]);
-const bundledIds = new Map([...Object.entries(retiredIds), ['expressions', new Set(expressions.map(w => w.id))]]);
+const bundled = new Map([['expressions', expressions], ['sokujuku', sokujuku]]);
+const bundledIds = new Map([...Object.entries(retiredIds), ...Array.from(bundled, ([key, rows]) => [key, new Set(rows.map(w => w.id))])]);
 export const isBundled = source => bundled.has(source);
 
 export const STATE_KEY = 'ex_flashcards_pwa_v2';
