@@ -201,3 +201,19 @@ test('EX phrase section reuses existing answers and pins without leaking into vo
   assert.deepEqual(studyView(synced,'exPhrases').records,next.records);
   assert.deepEqual(restoreBackup(restoreBackup(base,next),next),next);
 });
+
+test('Target 1900 keeps its supplied order and independent progress for an EX headword', () => {
+  const base = splitHistory(createState([{id:'vulnerable',word:'vulnerable',meaning:'弱い',sources:'ex'}]));
+  const target = studyView(base,'target1900');
+  assert.equal(target.ids.size,1899);
+  const same = target.slots[994];
+  assert.equal(same.word,'vulnerable');
+  const learned = recordAnswer(setPinned(base,'target1900',same.id,true),same.id,false,first,'target1900');
+  const next = recordAnswer(learned,'vulnerable',true,later,'ex');
+  assert.deepEqual(next.target1900,learned.target1900);
+  assert.equal(next.records[0].wrongCount,0);
+  assert.equal(studyView(next,'ex').pins.size,0);
+  assert.deepEqual(createListeningDeck(studyView(next,'target1900'),{source:'target1900',mode:'missed'}).map(w=>w.number),[995]);
+  assert.deepEqual(restoreBackup(restoreBackup(base,next),next),next);
+  assert.deepEqual(upsertWords(next,base.words).state.target1900,learned.target1900);
+});

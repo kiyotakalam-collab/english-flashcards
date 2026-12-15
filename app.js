@@ -60,8 +60,9 @@ function chooseBook(next) {
   $('today-date-tools').hidden = isMaterial(book);
   $('search').placeholder = isMaterial(book) ? `${sourceLabel(book)}・意味を検索` : '例：clumsy、不器用';
   setMaster(master);
-  $('material-picker').hidden = !isMaterial(book);
-  const tab = isMaterial(book) ? 'expressions' : book;
+  const tab = book === 'ex' || book === 'target1900' ? 'ex' : book === 'reading' ? 'reading' : 'expressions';
+  $('word-picker').hidden = tab !== 'ex';
+  $('material-picker').hidden = tab !== 'expressions';
   document.querySelectorAll('[data-book]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.book === tab)));
   preferences.get(book).forEach((value, i) => { $(controls[i]).value = value; });
   updateOrderControl(); renderSummary(); if (!$('review').hidden) reviewUI.render();
@@ -79,7 +80,7 @@ function chooseBook(next) {
 const formatDate = date => date ? new Date(date).toLocaleString('ja-JP') : '未同期';
 const recordFor = id => recordIndex.get(id) || emptyRecord(id);
 const currentWord = () => state.words.find(word => word.id === deck[index]?.id && word.active);
-const sourceLabel = word => ({ex:'準1級EX',reading:'長文',expressions:'英熟語ターゲット1000',sokujuku:'速読英熟語',exPhrases:'準1級EX（熟語）',phave:'句動詞',idioms:'英熟語'})[word] || '未分類';
+const sourceLabel = word => ({ex:'準1級EX',target1900:'英単語ターゲット1900',reading:'長文',expressions:'英熟語ターゲット1000',sokujuku:'速読英熟語',exPhrases:'準1級EX（熟語）',phave:'句動詞',idioms:'英熟語'})[word] || '未分類';
 function sourceText(word) {
   const label = (word.sources || '').split('|').filter(Boolean).map(sourceLabel).join('・') || '未分類';
   if ((book === 'ex' || book === 'exPhrases') && word.range?.startsWith('EX:')) {
@@ -410,7 +411,7 @@ function connection() {
 async function grade(correct) {
   const word = currentWord();
   if (!word || !revealed || grading) return;
-  grading = true; $('material').disabled = $('show-reading').disabled = true; renderCard();
+  grading = true; $('word-material').disabled = $('material').disabled = $('show-reading').disabled = true; renderCard();
   try {
     const currentDeck = deck;
     const source = book;
@@ -430,7 +431,7 @@ async function grade(correct) {
       index = 0;
     }
   } catch (error) { notice(error.message, true); }
-  finally { grading = false; $('material').disabled = $('show-reading').disabled = false; renderCard(); }
+  finally { grading = false; $('word-material').disabled = $('material').disabled = $('show-reading').disabled = false; renderCard(); }
 }
 async function runSync(manual) {
   const url = state.settings.feedUrl;
@@ -569,11 +570,11 @@ function bindEvents() {
         const old = master[key].find(row => row.wordId === record.wordId) || emptyRecord(record.wordId);
         return record.correctCount > old.correctCount || record.wrongCount > old.wrongCount;
       })).length;
-      const phraseChanges = ['expressions', 'sokujuku', 'phave', 'idioms'].flatMap(source => (preview[source]?.records || []).filter(row => {
+      const bundledChanges = ['expressions', 'sokujuku', 'target1900', 'phave', 'idioms'].flatMap(source => (preview[source]?.records || []).filter(row => {
         const old = master[source]?.records.find(item => item.wordId === row.wordId) || emptyRecord(row.wordId);
         return row.correctCount > old.correctCount || row.wrongCount > old.wrongCount;
       })).length;
-      if (!confirm(`「${file.name}」を取り込みます。\n増加する記録（旧共通含む）：${increased + phraseChanges} 件\n追加される単語：${preview.words.length - master.words.length} 語\n現在の正答・誤答回数は減りません。続けますか？`)) return;
+      if (!confirm(`「${file.name}」を取り込みます。\n増加する記録（旧共通含む）：${increased + bundledChanges} 件\n追加される単語：${preview.words.length - master.words.length} 語\n現在の正答・誤答回数は減りません。続けますか？`)) return;
       await transact(latest => restoreBackup(latest, data));
       sessions.clear(); listeningUI.stop(); start(); notice('バックアップを取り込みました。現在とバックアップの大きい回数をそれぞれ保持しました。');
     } catch (error) { notice(`取り込めませんでした：${error.message} 現在の履歴は変更していません。`, true); }
@@ -662,26 +663,30 @@ async function boot() {
       rawSnapshot = localStorage.getItem(STATE_KEY);
       return snapshot;
     };
+    function setupPicker(select, key) {
+      const options = Array.from(select.options, option => option.value);
+      for (const source of options) preferences.set(source, values());
+      const previous = localStorage.getItem(key);
+      select.value = options.includes(previous) ? previous : options[0];
+      select.onchange = () => {
+        chooseBook(select.value);
+        select.value = book;
+        try { localStorage.setItem(key, book); }
+        catch { notice('教材の選択を保存できませんでした。', true); }
+      };
+      return select;
+    }
+    const vocabulary = setupPicker($('word-material'), STATE_KEY + ':wordMaterial');
+    const material = setupPicker($('material'), STATE_KEY + ':material');
+    book = vocabulary.value;
+    if (book === 'target1900') $('search').placeholder = sourceLabel(book) + '・意味を検索';
     setMaster(navigator.locks ? await navigator.locks.request(STATE_KEY, initialize) : initialize());
     preferences.set('reading', values());
-    preferences.set('expressions', values());
-    preferences.set('sokujuku', values());
-    preferences.set('exPhrases', values());
-    const materialKey = STATE_KEY + ':material';
-    const material = $('material');
-    const previous = localStorage.getItem(materialKey);
-    material.value = isMaterial(previous) ? previous : 'expressions';
-    material.onchange = () => {
-      chooseBook(material.value);
-      material.value = book;
-      try { localStorage.setItem(materialKey, book); }
-      catch { notice('教材の選択を保存できませんでした。', true); }
-    };
     const readingKey = STATE_KEY + ':showReading';
     const toggle = $('show-reading');
     const readingTab = document.querySelector('[data-book=reading]');
     function showReading(visible) {
-      if (!visible && book === 'reading') chooseBook('ex');
+      if (!visible && book === 'reading') chooseBook(vocabulary.value);
       readingTab.hidden = !visible;
       toggle.checked = visible;
     }
@@ -695,7 +700,11 @@ async function boot() {
         notice(error.message, true);
       }
     };
-    document.querySelectorAll('[data-book]').forEach(button => button.onclick = () => chooseBook(button.dataset.book === 'expressions' ? material.value : button.dataset.book));
+    const pickers = { ex: vocabulary, expressions: material };
+    document.querySelectorAll('[data-book]').forEach(button => {
+      const tab = button.dataset.book;
+      button.onclick = () => chooseBook(pickers[tab]?.value ?? tab);
+    });
     $('feed-url').value = state.settings.feedUrl;
     reviewUI = createReviewUI({ getState: () => state, startSession: startTargetedSession });
     bindEvents(); updateOrderControl(); renderSummary(); renderSettings(); start();

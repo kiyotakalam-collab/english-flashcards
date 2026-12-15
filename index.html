@@ -23,11 +23,17 @@
     <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
     <div id="fatal" class="notice error" role="alert" hidden></div>
     <nav class="books" aria-label="単語帳">
-      <button data-book="ex" aria-pressed="true">準1級EX</button>
+      <button data-book="ex" aria-pressed="true">単語帳</button>
       <button data-book="expressions" aria-pressed="false">熟語帳</button>
       <button data-book="reading" aria-pressed="false">長文</button>
     </nav>
-    <label id="material-picker" hidden>教材
+    <label class="material-picker" id="word-picker">教材
+      <select id="word-material">
+        <option value="ex">準1級EX</option>
+        <option value="target1900">英単語ターゲット1900</option>
+      </select>
+    </label>
+    <label class="material-picker" id="material-picker" hidden>教材
       <select id="material">
         <option value="expressions">英熟語ターゲット1000</option>
         <option value="sokujuku">速読英熟語</option>
