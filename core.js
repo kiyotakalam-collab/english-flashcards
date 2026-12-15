@@ -101,6 +101,12 @@ export function validateWords(rows) {
       id: required(row.id, 'id'), word: required(row.word, 'word'), meaning: required(row.meaning, 'meaning'),
       range: String(row.range ?? '').trim(), active: activeValue(row.active), updated_at: String(row.updated_at ?? '').trim(), sources: normalizeSources(row.sources)
     };
+    if (row.localReading != null) {
+      word.localReading = { meaning: required(row.localReading.meaning, 'localReading.meaning'), source: String(row.localReading.source ?? '').trim() };
+      const localDate = addedAt(row.localReading.added_at);
+      if (localDate) word.localReading.added_at = localDate;
+      word.sources = mergeSources(word.sources, 'reading');
+    }
     const date = addedAt(row.added_at);
     if (date) word.added_at = date;
     const previous = ids.get(word.id), normalized = normalizeWord(word.word);
@@ -274,7 +280,8 @@ export function setPinned(state, source, id, enabled) {
 }
 
 export function studyView(state, source) {
-  const words = source === 'expressions' ? expressions : bundled.get(source) ?? state.words.filter(word => matchesSource(word, source));
+  let words = source === 'expressions' ? expressions : bundled.get(source) ?? state.words.filter(word => matchesSource(word, source));
+  if (source === 'reading') words = words.map(word => word.localReading ? { ...word, meaning: word.localReading.meaning, added_at: word.localReading.added_at || word.added_at } : word);
   const ids = new Set(words.map(word => word.id));
   const { records, pins } = bookProgress(state, source);
   const slots = bookOrder(words.filter(word => word.active), source);
@@ -313,6 +320,38 @@ export function recordAnswer(state, id, correct, now = new Date().toISOString(),
   record.answerHistory = validateAnswerHistory(record.answerHistory);
   return next;
 }
+// Personal entries never leave browser storage. Existing IDs and EX translations stay intact.
+export function addPersonalReading(state, text, now = new Date().toISOString()) {
+  if (typeof text !== 'string') throw Error('単語データを入力してください。');
+  const rows = text.replace(/^\uFEFF/, '').split(/\r?\n/).filter(line => line.trim());
+  if (!rows.length || rows.length > 5000) throw Error('1〜5,000行を入力してください。');
+  const date = addedAt(now);
+  const next = clone(state);
+  const names = new Map(next.words.map(word => [normalizeWord(word.word), word]));
+  const ids = new Set(next.words.map(word => word.id));
+  let added = 0, skipped = 0;
+  for (const [i, line] of rows.entries()) {
+    const cells = line.split('\t').map(cell => cell.trim());
+    if (cells.length < 2 || cells.length > 3 || !cells[0] || !cells[1]) throw Error(`${i + 1}行目：英単語と日本語訳をタブで区切ってください。`);
+    const [word, meaning, source = ''] = cells;
+    const key = normalizeWord(word);
+    const existing = names.get(key);
+    if (existing && (!existing.active || matchesSource(existing, 'reading'))) { skipped++; continue; }
+    const localReading = { meaning, source, added_at: date };
+    if (existing) {
+      existing.sources = mergeSources(existing.sources, 'reading');
+      existing.localReading = localReading;
+    } else {
+      let id = key;
+      while (ids.has(id)) id = 'local:' + id;
+      const entry = { id, word, meaning, range: '', active: true, updated_at: date, added_at: date, sources: 'reading', localReading };
+      next.words.push(entry); names.set(key, entry); ids.add(id);
+    }
+    added++;
+  }
+  validateWords(next.words);
+  return { state: next, added, skipped };
+}
 export function upsertWords(state, incoming, now = new Date().toISOString()) {
   const explicit = new Set(Array.isArray(incoming) ? incoming.filter(row =>
     row && Object.hasOwn(row, 'sources') && row.sourcesProvided !== false).map(row => String(row.id).trim()) : []);
@@ -340,6 +379,10 @@ export function upsertWords(state, incoming, now = new Date().toISOString()) {
       if (!word.active && old.active) pending.add(word.id);
       else pending.delete(word.id);
       const replacement = { ...word, sources: explicit.has(word.id) ? word.sources : old.sources, active: word.active ? true : old.active };
+      if (old.localReading) {
+        replacement.localReading = old.localReading;
+        replacement.sources = mergeSources(replacement.sources, 'reading');
+      }
       if (old.added_at) replacement.added_at = old.added_at;
       if (JSON.stringify(old) !== JSON.stringify(replacement)) updated++;
       next.words[positions.get(word.id)] = replacement;
@@ -407,6 +450,8 @@ export function restoreBackup(state, data) {
           old.sources = word.sources;
           if (word.range.startsWith('EX:')) old.range = word.range;
         }
+        if (!old.localReading && word.localReading) old.localReading = word.localReading;
+        if (old.localReading) old.sources = mergeSources(old.sources, 'reading');
       }
     }
     validateWords(next.words);
