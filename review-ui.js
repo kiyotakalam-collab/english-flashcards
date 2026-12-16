@@ -31,6 +31,29 @@ export function createReviewUI({ getState, startSession }) {
   function launch(rows, label) {
     if (rows.length) startSession(rows.map(row => row.word.id), label, currentSource);
   }
+  function renderRangeMastery(rows) {
+    const { slots } = getState();
+    const stable = new Set(rows.filter(row => row.bucket === 'mastered').map(row => row.word.id));
+    const fragment = document.createDocumentFragment();
+    for (let offset = 0; offset < slots.length; offset += 100) {
+      const end = Math.min(offset + 100, slots.length);
+      const ids = new Set(slots.slice(offset, end).map(word => word.id));
+      const mastered = [...ids].filter(id => stable.has(id)).length;
+      const rate = 100 * mastered / ids.size;
+      const item = el('li');
+      const range = el('span', 'range-mastery-label', `No.${offset + 1}〜${end}`);
+      const score = el('strong', '', `${rate.toFixed(1)}%`);
+      const count = el('small', '', `${mastered} / ${ids.size} 語`);
+      const bar = el('progress');
+      bar.max = ids.size;
+      bar.value = mastered;
+      bar.setAttribute('aria-hidden', 'true');
+      item.append(range, score, bar, count);
+      fragment.append(item);
+    }
+    $('range-mastery-empty').hidden = slots.length !== 0;
+    $('range-mastery-list').replaceChildren(fragment);
+  }
   function renderMastery(rows, now) {
     const fragment = document.createDocumentFragment();
     for (const [source, label] of SOURCES) {
@@ -126,6 +149,7 @@ export function createReviewUI({ getState, startSession }) {
     $('review-due-count').textContent = currentRows.length.toLocaleString();
     $('review-overdue-count').textContent = `うち前日までの期限 ${overdue.toLocaleString()} 語`;
     $('review-start-today').disabled = !currentRows.length;
+    renderRangeMastery(filtered);
     renderDays(filtered); renderDetail(filtered); renderMastery(rows, now);
   }
   function moveMonth(delta) {

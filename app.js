@@ -760,6 +760,21 @@ async function boot() {
         notice(error.message, true);
       }
     };
+    const listeningKey = STATE_KEY + ':showListening';
+    const listeningToggle = $('show-listening');
+    const listeningTab = document.querySelector('[data-panel="listening"]');
+    listeningTab.hidden = localStorage.getItem(listeningKey) === 'false';
+    listeningToggle.checked = !listeningTab.hidden;
+    listeningToggle.onchange = () => {
+      try {
+        localStorage.setItem(listeningKey, String(listeningToggle.checked));
+        listeningTab.hidden = !listeningToggle.checked;
+        if (listeningTab.hidden) listeningUI?.stop();
+      } catch (error) {
+        listeningToggle.checked = !listeningTab.hidden;
+        notice(error.message, true);
+      }
+    };
     const pickers = { ex: vocabulary, expressions: material };
     document.querySelectorAll('[data-book]').forEach(button => {
       const tab = button.dataset.book;

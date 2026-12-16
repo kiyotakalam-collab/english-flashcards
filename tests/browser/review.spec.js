@@ -324,3 +324,25 @@ test('due list includes overdue but keeps reassessment and future deadlines sepa
   expect(studied.sort()).toEqual([overdue.word, dueNow.word].sort());
   expect(new Set(studied).size).toBe(2);
 });
+
+test('mastery at the top of review uses each 100-word range and the selected book', async ({ page }) => {
+  await open(page);
+  await page.evaluate(key => {
+    const data = JSON.parse(localStorage.getItem(key));
+    const stable = {
+      correctCount: 5, wrongCount: 0, lastResult: 'correct', lastReviewedAt: new Date().toISOString(),
+      correctStreak: 5, intervalDays: 30, nextReviewAt: new Date(Date.now() + 30 * 86400000).toISOString()
+    };
+    data.records = [0, 100, 307].map(index => ({ ...stable, wordId: data.words[index].id }));
+    localStorage.setItem(key, JSON.stringify(data));
+  }, stateKey);
+  await page.reload();
+  await page.locator('[data-panel="review"]').click();
+  const ranges = page.locator('#range-mastery-list li');
+  await expect(ranges.locator('strong')).toHaveText(['1.0%', '1.0%', '0.0%', '12.5%']);
+  await expect(ranges.locator('.range-mastery-label')).toHaveText(['No.1〜100', 'No.101〜200', 'No.201〜300', 'No.301〜308']);
+  await expect(page.locator('.range-mastery + .review-today')).toBeVisible();
+  await page.locator('[data-book="reading"]').click();
+  await expect(page.locator('#range-mastery-empty')).toBeVisible();
+  await expect(ranges).toHaveCount(0);
+});

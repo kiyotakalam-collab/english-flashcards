@@ -103,6 +103,12 @@
     </section>
     <section id="review" class="tab-panel" aria-label="復習カレンダーと定着度" hidden>
       <div class="review-heading"><div><p class="eyebrow">YOUR NEXT SMALL STEP</p><h2>復習の予定と、ことばの育ち。</h2></div></div>
+      <section class="range-mastery" aria-labelledby="range-mastery-title">
+        <h3 id="range-mastery-title">100語ごとの習熟率</h3>
+        <p>各範囲で、定着度が「安定」の単語の割合です。</p>
+        <p id="range-mastery-empty" hidden>この教材に学習できる単語はありません。</p>
+        <ul id="range-mastery-list" aria-label="番号範囲ごとの習熟率"></ul>
+      </section>
       <div class="review-today"><div><span class="stat-label">今日までの復習</span><p><strong id="review-due-count">0</strong> 語<span id="review-overdue-count"></span></p></div><button id="review-start-today" class="primary">今日の復習を始める →</button><button id="review-show-due" aria-controls="review-due-words" class="review-show-due">今日までの一覧を見る</button></div>
       <section class="review-calendar" aria-labelledby="review-month"><div class="calendar-toolbar"><h3 id="review-month" aria-live="polite"></h3><div><button id="review-prev" aria-label="前の月">‹</button><button id="review-current">今月</button><button id="review-next" aria-label="次の月">›</button></div></div><p class="review-caption">数字は復習予定の語数です。日付を選ぶと単語を確認できます。日本時間（JST）</p><div class="calendar-weekdays" aria-hidden="true"><span>日</span><span>月</span><span>火</span><span>水</span><span>木</span><span>金</span><span>土</span></div><div id="review-days" class="calendar-days" role="group" aria-label="復習日を選択"></div><p class="calendar-key"><span></span>復習予定あり <span class="today-key"></span>今日</p></section>
       <section class="review-detail" aria-labelledby="review-date-title"><div class="section-top"><h3 id="review-date-title"></h3><span id="review-date-count" class="quiet" aria-live="polite"></span></div><p id="review-date-help" class="review-caption"></p><button id="review-start-date" class="review-target-start">この日の単語を復習する →</button><div id="review-due-words"><ul id="review-date-words" class="review-word-list"></ul></div></section>
@@ -136,6 +142,7 @@
       <section class="settings-card">
         <h2>タブの表示</h2>
         <label class="checkbox"><input id="show-reading" type="checkbox" checked>長文タブを表示する</label>
+        <label class="checkbox"><input id="show-listening" type="checkbox" checked>聞き流しタブを表示する</label>
         <p class="quiet">非表示にしても単語と学習記録は残ります。</p>
       </section>
       <details class="notice"><summary id="unknown-count">未分類の単語</summary>

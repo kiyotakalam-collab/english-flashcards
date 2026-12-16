@@ -159,3 +159,22 @@ test('switching textbooks stops playback and restores the selected range',async(
   await expect(page.locator('#listen-range')).toHaveValue('201');
   await expect(page.locator('#listen-stop')).toBeDisabled();
 });
+
+test('listening can be hidden per browser, stopping playback, and shown again', async ({ page }) => {
+  await open(page);
+  const tab = page.locator('[data-panel="listening"]');
+  const setting = page.locator('#show-listening');
+  await page.locator('#listen-play').click();
+  await expect(page.locator('#listen-stop')).toBeEnabled();
+  await page.locator('[data-panel="settings"]').click();
+  await setting.uncheck();
+  await expect(tab).toBeHidden();
+  await expect(page.locator('#listen-stop')).toBeDisabled();
+  await page.reload();
+  await page.locator('[data-panel="settings"]').click();
+  await expect(setting).not.toBeChecked();
+  await expect(tab).toBeHidden();
+  await setting.check();
+  await tab.click();
+  await expect(page.locator('#listen-play')).toBeEnabled();
+});
