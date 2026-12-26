@@ -137,10 +137,10 @@
       <nav id="history-pages" class="section-top" aria-label="単語一覧のページ" hidden><button id="history-prev">← 前へ</button><span id="history-page" aria-live="polite"></span><button id="history-next">次へ →</button></nav>
       <button id="memo-toggle" aria-pressed="false">暗記モード｜赤シート</button>
       <div id="memo" hidden>
-        <div class="section-top"><button id="memo-prev">前へ</button><span id="memo-range"></span><button id="memo-next">次へ</button></div>
-        <p class="quiet">赤シートを上下にドラッグ・タップで1語ずつ表示</p>
-        <div id="memo-list"><div id="memo-lines"></div><button id="memo-sheet" aria-label="次の訳を表示"></button></div>
-        <button id="memo-hide">すべて隠す</button>
+        <div class="section-top"><span id="memo-range" aria-live="polite"></span><button id="memo-hide">すべて隠す</button></div>
+        <p class="quiet">赤シートを上下にドラッグ・タップで1語ずつ表示。左列でスクロール</p>
+        <div id="memo-view"><div id="memo-list"><div id="memo-lines"></div><button id="memo-sheet" aria-label="次の訳を表示"></button></div>
+        </div>
       </div>
       <div class="table-wrap"><table><thead><tr><th scope="col" class="history-number">No.</th><th scope="col" class="history-word">単語 / 意味</th><th scope="col">出題</th><th scope="col">正答</th><th scope="col">累積誤答</th><th scope="col">正答率</th></tr></thead><tbody id="history-rows"></tbody></table></div>
       <p class="quiet">No.は選択中の登録元内での番号です。誤答率は「累積誤答 ÷ 出題回数」で計算し、未学習の単語は誤答率順の最後に表示します。履歴はこの端末・ブラウザに保存されます。</p>
