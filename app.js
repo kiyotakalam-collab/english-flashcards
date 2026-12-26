@@ -339,6 +339,33 @@ function setupMemo() {
   let items = [], shown = 0, drag = null, key;
   const view = $('memo-view');
   let covered = true;
+  const screenButton = $('memo-screen');
+  function layout(full) {
+    const y = view.scrollTop;
+    panel.classList.toggle('expanded', full);
+    screenButton.textContent = full ? '全画面を終了' : '全画面';
+    screenButton.focus({preventScroll:true});
+    place();
+    view.scrollTop = y;
+    if (!full) panel.scrollIntoView({block:'nearest'});
+  }
+  function expand() {
+    layout(true);
+    if (document.fullscreenEnabled && panel.requestFullscreen) {
+      panel.requestFullscreen().catch(() => { /* Keep the viewport layout. */ });
+    }
+  }
+  screenButton.onclick = () => {
+    if (!panel.classList.contains('expanded')) expand();
+    else if (document.fullscreenElement === panel) document.exitFullscreen().catch(() => layout(false));
+    else layout(false);
+  };
+  document.addEventListener('fullscreenchange', () => {
+    if (!document.fullscreenElement && panel.classList.contains('expanded')) layout(false);
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && !document.fullscreenElement && panel.classList.contains('expanded')) layout(false);
+  });
   function setCovered(value) {
     covered = value;
     drag = null;
@@ -377,7 +404,7 @@ function setupMemo() {
     table.hidden = !panel.hidden;
     toggle.setAttribute('aria-pressed', String(!panel.hidden));
     toggle.textContent = panel.hidden ? '暗記モード｜赤シート' : '単語と記録に戻る';
-    if (!panel.hidden) { key = null; renderHistory(); panel.scrollIntoView({block:'nearest'}); }
+    if (!panel.hidden) { renderHistory(); expand(); }
   };
   $('memo-hide').onclick = () => { shown = 0; place(true); };
   sheet.onpointerdown = e => {

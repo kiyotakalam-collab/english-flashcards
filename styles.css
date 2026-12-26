@@ -136,3 +136,13 @@
 #memo-modes{display:grid;grid-template-columns:1fr 1fr;gap:4px;background:#e6ece6;border-radius:12px;padding:4px;margin-bottom:10px}
 #memo-modes button{font-size:14px;padding:8px 2px;border:0;color:var(--green)}
 #memo-modes button[aria-pressed=true]{background:var(--green);color:white}
+
+#memo-screen{font-size:13px;padding:8px 12px;margin-left:auto}
+body:has(#memo.expanded){overflow:hidden}
+#memo.expanded{position:fixed;inset:0;z-index:9999;background:var(--paper);display:flex;flex-direction:column;padding:max(6px,env(safe-area-inset-top)) max(8px,env(safe-area-inset-right)) max(6px,env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left));overflow:hidden}
+#memo.expanded #memo-view{flex:1;min-height:0;max-height:none;overscroll-behavior:contain}
+#memo.expanded #memo-modes{margin:0}
+#memo.expanded .section-top{gap:6px;margin:4px 0}
+#memo.expanded #memo-hide{padding:8px}
+#memo.expanded #memo-help{margin:0 0 5px;font-size:11px}
+@media(max-height:450px){#memo.expanded #memo-help{display:none}}
