@@ -332,6 +332,80 @@ function compareWrongRate(a, b) {
   if (!first || !second) return second - first;
   return b.wrongCount / second - a.wrongCount / first || b.wrongCount - a.wrongCount;
 }
+
+function setupMemo() {
+  const panel = $('memo'), toggle = $('memo-toggle'), lines = $('memo-lines'), sheet = $('memo-sheet');
+  const table = $('history-rows').closest('.table-wrap');
+  let items = [], start = 0, shown = 0, drag = null, key;
+  const size = 8;
+  const edge = i => lines.children[i]?.offsetTop ?? lines.offsetHeight;
+  function place() {
+    sheet.hidden = shown >= lines.childElementCount;
+    sheet.style.top = edge(shown) + 'px';
+    Array.from(lines.children).forEach((line,i) => line.lastChild.setAttribute('aria-hidden', String(i >= shown)));
+  }
+  function draw() {
+    drag = null;
+    shown = 0;
+    const part = items.slice(start,start+size);
+    lines.replaceChildren(...part.map(word => {
+      const row = document.createElement('div');
+      for (const value of [word.word, word.meaning]) {
+        const cell = document.createElement('span');
+        cell.textContent = value;
+        row.append(cell);
+      }
+      return row;
+    }));
+    $('memo-range').textContent = items.length ? (start+1)+'–'+(start+part.length)+' / '+items.length+'語' : '該当なし';
+    $('memo-prev').disabled = !start;
+    $('memo-next').disabled = start+size >= items.length;
+    place();
+  }
+  toggle.onclick = () => {
+    panel.hidden = !panel.hidden;
+    table.hidden = !panel.hidden;
+    toggle.setAttribute('aria-pressed', String(!panel.hidden));
+    toggle.textContent = panel.hidden ? '暗記モード｜赤シート' : '単語と記録に戻る';
+    if (!panel.hidden) { key = null; renderHistory(); panel.scrollIntoView({block:'nearest'}); }
+  };
+  for (const [id,delta] of [['memo-prev',-size],['memo-next',size]]) {
+    $(id).onclick = () => { start += delta; draw(); };
+  }
+  $('memo-hide').onclick = () => { shown = 0; place(); };
+  sheet.onpointerdown = e => {
+    if (!e.isPrimary || e.button !== 0) return;
+    sheet.setPointerCapture(e.pointerId);
+    drag = {id:e.pointerId,y:e.clientY,top:edge(shown),moved:false};
+  };
+  sheet.onpointermove = e => {
+    if (drag?.id !== e.pointerId) return;
+    const dy = e.clientY-drag.y;
+    if (!drag.moved && Math.abs(dy)<6) return;
+    drag.moved = true;
+    sheet.style.top = Math.max(0,Math.min(lines.offsetHeight,drag.top+dy))+'px';
+  };
+  sheet.onpointerup = e => {
+    if (drag?.id !== e.pointerId) return;
+    if (drag.moved) {
+      const y = parseFloat(sheet.style.top);
+      shown = 0;
+      while (shown < lines.childElementCount && y >= (edge(shown)+edge(shown+1))/2) shown++;
+    } else shown++;
+    drag = null;
+    place();
+  };
+  sheet.onlostpointercapture = () => { if (drag) { drag = null; place(); } };
+  sheet.onclick = e => { if (!e.detail && !sheet.hidden) { shown++; place(); } };
+  new ResizeObserver(() => { if (!drag && !panel.hidden) place(); }).observe(lines);
+  return words => {
+    if (panel.hidden) return;
+    const next = JSON.stringify([book, historyPage, words.map(w=>[w.id,w.word,w.meaning])]);
+    if (key !== next) { key = next; items = words; start = 0; draw(); }
+  };
+}
+const renderMemo = setupMemo();
+
 function renderHistory() {
   const query = $('search').value.trim().toLowerCase();
   const numbers = new Map([...state.numbers].map(([id, list]) => [id, list[0]]));
@@ -351,6 +425,7 @@ function renderHistory() {
   $('history-prev').disabled = historyPage === 0;
   $('history-next').disabled = historyPage + 1 >= pages;
   const fragment = document.createDocumentFragment();
+  renderMemo(words.slice(historyPage * pageSize, (historyPage + 1) * pageSize));
   for (const word of words.slice(historyPage * pageSize, (historyPage + 1) * pageSize)) {
     const record = recordFor(word.id), total = record.correctCount + record.wrongCount;
     const row = document.createElement('tr'); row.dataset.wordId = word.id;

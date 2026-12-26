@@ -119,3 +119,14 @@
 .range-mastery-label, #range-mastery-list small { font-size: 11px; color: var(--muted) }
 #range-mastery-list progress { width: 100%; height: 6px; accent-color: #245c4b }
 #show-listening { margin-top: 4px }
+
+#memo-toggle,#memo-hide{width:100%;margin:12px 0;font-size:14px}
+#memo-toggle[aria-pressed=true]{background:var(--green);color:white}
+#memo{font-size:14px}
+#memo-list{position:relative;background:var(--paper);border:1px solid var(--line);border-radius:9px;overflow:hidden}
+#memo-lines>div{display:grid;grid-template-columns:46% 54%;min-height:54px;align-items:center;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+#memo-lines span{padding:10px;line-height:1.5}
+#memo-lines span:first-child{font:18px Georgia,serif}
+#memo-sheet,#memo-sheet:hover{position:absolute;left:46%;width:54%;bottom:0;min-height:0;padding:0;touch-action:none;user-select:none;cursor:grab;background:linear-gradient(115deg,#d93846,#bd1d32);border:0;border-radius:5px 5px 0 0;overflow:hidden}
+#memo-sheet:before{content:"";position:absolute;top:10px;left:calc(50% - 19px);width:38px;height:4px;border-radius:4px;background:#fffb}
+#memo-sheet:active{cursor:grabbing}
