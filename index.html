@@ -137,8 +137,12 @@
       <nav id="history-pages" class="section-top" aria-label="単語一覧のページ" hidden><button id="history-prev">← 前へ</button><span id="history-page" aria-live="polite"></span><button id="history-next">次へ →</button></nav>
       <button id="memo-toggle" aria-pressed="false">暗記モード｜赤シート</button>
       <div id="memo" hidden>
+        <div id="memo-modes" aria-label="一覧の表示" role="group">
+          <button type="button" id="memo-on" aria-pressed="true">赤シートあり</button>
+          <button type="button" id="memo-off" aria-pressed="false">赤シートなし</button>
+        </div>
         <div class="section-top"><span id="memo-range" aria-live="polite"></span><button id="memo-hide">すべて隠す</button></div>
-        <p class="quiet">赤シートを上下にドラッグ・タップで1語ずつ表示。左列でスクロール</p>
+        <p id="memo-help" class="quiet">赤シートを上下にドラッグ・タップで1語ずつ表示。左列でスクロール</p>
         <div id="memo-view"><div id="memo-list"><div id="memo-lines"></div><button id="memo-sheet" aria-label="次の訳を表示"></button></div>
         </div>
       </div>

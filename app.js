@@ -338,13 +338,24 @@ function setupMemo() {
   const table = $('history-rows').closest('.table-wrap');
   let items = [], shown = 0, drag = null, key;
   const view = $('memo-view');
+  let covered = true;
+  function setCovered(value) {
+    covered = value;
+    drag = null;
+    $('memo-on').setAttribute('aria-pressed',String(value));
+    $('memo-off').setAttribute('aria-pressed',String(!value));
+    $('memo-hide').hidden = $('memo-help').hidden = !value;
+    place();
+  }
+  $('memo-on').onclick = () => setCovered(true);
+  $('memo-off').onclick = () => setCovered(false);
   const edge = i => lines.children[i]?.offsetTop ?? lines.offsetHeight;
   function place(follow = false) {
-    $('memo-range').textContent = items.length ? shown + ' / ' + items.length + '語' : '該当なし';
+    $('memo-range').textContent = items.length ? (covered ? shown + ' / ' : '') + items.length + '語' : '該当なし';
     if (follow) view.scrollTop = Math.max(0, edge(shown) - view.clientHeight * 0.42);
-    sheet.hidden = shown >= lines.childElementCount;
+    sheet.hidden = !covered || shown >= lines.childElementCount;
     sheet.style.top = edge(shown) + 'px';
-    Array.from(lines.children).forEach((line,i) => line.lastChild.setAttribute('aria-hidden', String(i >= shown)));
+    Array.from(lines.children).forEach((line,i) => line.lastChild.setAttribute('aria-hidden', String(covered && i >= shown)));
   }
   function draw() {
     drag = null;
